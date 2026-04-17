@@ -1,0 +1,9 @@
+export declare enum UserRole {
+    DRIVER = "DRIVER",
+    CASHIER = "CASHIER",
+    STATION_MANAGER = "STATION_MANAGER",
+    STATION_OWNER = "STATION_OWNER",
+    ORG_MANAGER = "ORG_MANAGER",
+    ORG_OWNER = "ORG_OWNER",
+    YELY_ADMIN = "YELY_ADMIN"
+}

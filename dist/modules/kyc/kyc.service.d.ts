@@ -1,0 +1,63 @@
+import { Repository } from 'typeorm';
+import { KycStatus } from '../../common/enums/kyc-status.enum';
+import { PaginatedResponse } from '../../common/interfaces/paginated-response.interface';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { Organization } from '../organizations/entities/organization.entity';
+import { Station } from '../stations/entities/station.entity';
+import { CreateKycRecordDto } from './dto/create-kyc-record.dto';
+import { KycRecordsQueryDto } from './dto/kyc-records-query.dto';
+import { ReviewKycRecordDto } from './dto/review-kyc-record.dto';
+import { KycRecord } from './entities/kyc-record.entity';
+type KycEntityType = 'STATION' | 'ORGANIZATION';
+type StationTargetSummary = {
+    type: 'STATION';
+    id: string;
+    name: string;
+    stationCode: string;
+    status: Station['status'];
+    kycStatus: Station['kycStatus'];
+};
+type OrganizationTargetSummary = {
+    type: 'ORGANIZATION';
+    id: string;
+    name: string;
+    affiliationCode: string;
+    status: Organization['status'];
+    kycStatus: Organization['kycStatus'];
+};
+type KycTargetSummary = StationTargetSummary | OrganizationTargetSummary | null;
+export type KycRecordResponse = {
+    id: string;
+    entityType: KycEntityType;
+    entityId: string;
+    documentType: string;
+    documentUrl: string;
+    status: KycStatus;
+    rejectionReason: string | null;
+    reviewedById: string | null;
+    reviewedAt: Date | null;
+    target: KycTargetSummary;
+    createdAt: Date;
+    updatedAt: Date;
+};
+export declare class KycService {
+    private readonly kycRecordsRepository;
+    private readonly stationsRepository;
+    private readonly organizationsRepository;
+    private readonly auditLogsService;
+    constructor(kycRecordsRepository: Repository<KycRecord>, stationsRepository: Repository<Station>, organizationsRepository: Repository<Organization>, auditLogsService: AuditLogsService);
+    findAll(query: KycRecordsQueryDto): Promise<PaginatedResponse<KycRecordResponse>>;
+    findById(id: string): Promise<KycRecordResponse>;
+    create(dto: CreateKycRecordDto): Promise<KycRecordResponse>;
+    review(id: string, dto: ReviewKycRecordDto): Promise<KycRecordResponse>;
+    private normalizeEntityType;
+    private normalizeReviewStatus;
+    private ensureTargetExists;
+    private updateTargetKycStatus;
+    private loadTargetsForRecords;
+    private resolveTargetSummary;
+    private toResponse;
+    private targetKey;
+    private logAudit;
+}
+export {};
