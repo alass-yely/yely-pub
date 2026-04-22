@@ -1,4 +1,13 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiBody,
@@ -38,7 +47,11 @@ export class NetworkController {
   }
 
   @ApiOperation({ summary: 'Obtenir un lien réseau par identifiant' })
-  @ApiParam({ name: 'id', description: 'Identifiant du lien réseau', format: 'uuid' })
+  @ApiParam({
+    name: 'id',
+    description: 'Identifiant du lien réseau',
+    format: 'uuid',
+  })
   @ApiOkResponse({ description: 'Lien réseau trouvé' })
   @ApiNotFoundResponse({ description: 'Lien réseau introuvable' })
   @Get(':id')
@@ -57,17 +70,28 @@ export class NetworkController {
   }
 
   @ApiOperation({ summary: "Mettre à jour le statut d'un lien réseau" })
-  @ApiParam({ name: 'id', description: 'Identifiant du lien réseau', format: 'uuid' })
+  @ApiParam({
+    name: 'id',
+    description: 'Identifiant du lien réseau',
+    format: 'uuid',
+  })
   @ApiBody({ type: UpdateNetworkLinkStatusDto })
   @ApiOkResponse({ description: 'Statut mis à jour' })
   @ApiNotFoundResponse({ description: 'Lien réseau introuvable' })
   @Patch(':id/status')
-  updateStatus(@Param('id') id: string, @Body() dto: UpdateNetworkLinkStatusDto) {
+  updateStatus(
+    @Param('id') id: string,
+    @Body() dto: UpdateNetworkLinkStatusDto,
+  ) {
     return this.networkService.updateStatus(id, dto);
   }
 
   @ApiOperation({ summary: 'Activer un lien réseau' })
-  @ApiParam({ name: 'id', description: 'Identifiant du lien réseau', format: 'uuid' })
+  @ApiParam({
+    name: 'id',
+    description: 'Identifiant du lien réseau',
+    format: 'uuid',
+  })
   @ApiOkResponse({ description: 'Lien réseau activé' })
   @ApiNotFoundResponse({ description: 'Lien réseau introuvable' })
   @Patch(':id/activate')
@@ -76,7 +100,11 @@ export class NetworkController {
   }
 
   @ApiOperation({ summary: 'Rejeter un lien réseau' })
-  @ApiParam({ name: 'id', description: 'Identifiant du lien réseau', format: 'uuid' })
+  @ApiParam({
+    name: 'id',
+    description: 'Identifiant du lien réseau',
+    format: 'uuid',
+  })
   @ApiOkResponse({ description: 'Lien réseau rejeté' })
   @ApiNotFoundResponse({ description: 'Lien réseau introuvable' })
   @Patch(':id/reject')

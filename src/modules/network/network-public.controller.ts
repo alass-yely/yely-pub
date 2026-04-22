@@ -1,5 +1,10 @@
 import { Controller, Get, Param } from '@nestjs/common';
-import { ApiOkResponse, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
+import {
+  ApiOkResponse,
+  ApiOperation,
+  ApiParam,
+  ApiTags,
+} from '@nestjs/swagger';
 import {
   NetworkPublicAffiliationPreviewResponse,
   NetworkPublicReferralPreviewResponse,
@@ -31,4 +36,3 @@ export class NetworkPublicController {
     return this.networkService.previewAffiliationCode(code);
   }
 }
-

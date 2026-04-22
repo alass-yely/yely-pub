@@ -1,7 +1,9 @@
 import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
 import {
+  ApiBadRequestResponse,
   ApiBearerAuth,
   ApiBody,
+  ApiConflictResponse,
   ApiOkResponse,
   ApiOperation,
   ApiTags,
@@ -12,9 +14,11 @@ import { AccountActiveGuard } from '../../common/guards/account-active.guard';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import type { CurrentUser as CurrentUserInterface } from '../../common/interfaces/current-user.interface';
 import { LoginDto } from './dto/login.dto';
+import { AuthRegisterOrganizationOwnerResponseDto } from './dto/auth-register-organization-owner-response.dto';
 import { AuthLoginResponseDto } from './dto/auth-login-response.dto';
 import { AuthTokensResponseDto } from './dto/auth-tokens-response.dto';
 import { RegisterDriverDto } from './dto/register-driver.dto';
+import { RegisterOrganizationOwnerDto } from './dto/register-organization-owner.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { AuthService } from './auth.service';
 
@@ -44,6 +48,26 @@ export class AuthController {
   @Post('drivers/register')
   registerDriver(@Body() registerDto: RegisterDriverDto) {
     return this.authService.registerDriver(registerDto);
+  }
+
+  @ApiOperation({
+    summary:
+      "Inscription autonome d'un propriétaire d'organisation ORG_OWNER",
+  })
+  @ApiBody({ type: RegisterOrganizationOwnerDto })
+  @ApiOkResponse({
+    description: 'Inscription ORG_OWNER réussie',
+    type: AuthRegisterOrganizationOwnerResponseDto,
+  })
+  @ApiConflictResponse({
+    description: 'Téléphone ou RCCM déjà utilisé',
+  })
+  @ApiBadRequestResponse({ description: "Données d'inscription invalides" })
+  @Post('organizations/register')
+  registerOrganizationOwner(
+    @Body() registerDto: RegisterOrganizationOwnerDto,
+  ) {
+    return this.authService.registerOrganizationOwner(registerDto);
   }
 
   @ApiOperation({ summary: "Rafraîchir les jetons d'authentification" })

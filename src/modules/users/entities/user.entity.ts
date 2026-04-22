@@ -11,6 +11,10 @@ export class User extends AppBaseEntity {
   @Column({ type: 'varchar', length: 20 })
   phone: string;
 
+  @Index('uq_users_email', { unique: true })
+  @Column({ type: 'varchar', length: 150, nullable: true })
+  email: string | null;
+
   @Column({ type: 'varchar', name: 'pin_hash' })
   pinHash: string;
 

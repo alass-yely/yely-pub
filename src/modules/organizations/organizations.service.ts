@@ -110,12 +110,17 @@ export class OrganizationsService {
   async create(dto: CreateOrganizationDto): Promise<OrganizationResponse> {
     await this.ensureUniqueAffiliationCode(dto.affiliationCode);
     await this.validateOwner(dto.ownerId);
+    const normalizedRccm = dto.rccm?.trim();
+
+    if (!normalizedRccm) {
+      throw new BadRequestException('RCCM is required');
+    }
 
     const organization = this.organizationsRepository.create({
       name: dto.name,
       affiliationCode: dto.affiliationCode,
       ownerId: dto.ownerId,
-      rccm: dto.rccm ?? null,
+      rccm: normalizedRccm,
       legalRepresentativeName: dto.legalRepresentativeName ?? null,
     });
 
@@ -182,7 +187,11 @@ export class OrganizationsService {
     }
 
     if (dto.rccm !== undefined) {
-      organization.rccm = dto.rccm || null;
+      const normalizedRccm = dto.rccm.trim();
+      if (!normalizedRccm) {
+        throw new BadRequestException('RCCM cannot be empty');
+      }
+      organization.rccm = normalizedRccm;
     }
 
     if (dto.legalRepresentativeName !== undefined) {

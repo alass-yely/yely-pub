@@ -7,6 +7,7 @@ import { AuthConfig } from '../../config/auth.config';
 import { AccountActiveGuard } from '../../common/guards/account-active.guard';
 import { AuditLogsModule } from '../audit-logs/audit-logs.module';
 import { NetworkLink } from '../network/entities/network-link.entity';
+import { Organization } from '../organizations/entities/organization.entity';
 import { User } from '../users/entities/user.entity';
 import { UsersModule } from '../users/users.module';
 import { AuthController } from './auth.controller';
@@ -33,7 +34,7 @@ import type { StringValue } from 'ms';
         };
       },
     }),
-    TypeOrmModule.forFeature([User, NetworkLink]),
+    TypeOrmModule.forFeature([User, NetworkLink, Organization]),
     AuditLogsModule,
     UsersModule,
   ],

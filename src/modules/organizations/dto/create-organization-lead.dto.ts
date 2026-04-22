@@ -37,4 +37,3 @@ export class CreateOrganizationLeadDto {
   @Min(1)
   fleetSize?: number;
 }
-

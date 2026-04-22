@@ -6,6 +6,7 @@ import {
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
+import { randomBytes } from 'crypto';
 import { JwtService } from '@nestjs/jwt';
 import { AccountStatus } from '../../common/enums/account-status.enum';
 import { AuditAction } from '../../common/enums/audit-action.enum';
@@ -15,12 +16,15 @@ import { UserRole } from '../../common/enums/user-role.enum';
 import type { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
 import { AuthConfig } from '../../config/auth.config';
 import { ConfigService } from '@nestjs/config';
+import { InjectRepository } from '@nestjs/typeorm';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { NetworkLink } from '../network/entities/network-link.entity';
+import { Organization } from '../organizations/entities/organization.entity';
 import { User } from '../users/entities/user.entity';
 import { UsersService } from '../users/users.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDriverDto } from './dto/register-driver.dto';
+import { RegisterOrganizationOwnerDto } from './dto/register-organization-owner.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import type { StringValue } from 'ms';
 import { DataSource, In, Repository } from 'typeorm';
@@ -45,9 +49,24 @@ type LoginResponse = AuthTokens & {
   user: AuthUserResponse;
 };
 
+type AuthOrganizationResponse = {
+  id: string;
+  name: string;
+  rccm: string;
+  affiliationCode: string;
+  status: Organization['status'];
+};
+
+type RegisterOrganizationOwnerResponse = AuthTokens & {
+  user: AuthUserResponse;
+  organization: AuthOrganizationResponse;
+};
+
 @Injectable()
 export class AuthService {
   constructor(
+    @InjectRepository(Organization)
+    private readonly organizationsRepository: Repository<Organization>,
     private readonly auditLogsService: AuditLogsService,
     private readonly usersService: UsersService,
     private readonly jwtService: JwtService,
@@ -185,6 +204,111 @@ export class AuthService {
     };
   }
 
+  async registerOrganizationOwner(
+    registerDto: RegisterOrganizationOwnerDto,
+  ): Promise<RegisterOrganizationOwnerResponse> {
+    const normalizedPhone = this.normalizePhone(registerDto.phone);
+    const normalizedRccm = registerDto.rccm.trim().toUpperCase();
+    const organizationName = registerDto.organizationName.trim();
+    const organizationEmail = registerDto.email.trim().toLowerCase();
+
+    const { user, organization } = await this.dataSource.transaction(
+      async (manager) => {
+        const usersRepository = manager.getRepository(User);
+        const organizationsRepository = manager.getRepository(Organization);
+
+        const existingUser = await usersRepository.findOne({
+          where: { phone: normalizedPhone },
+        });
+        if (existingUser) {
+          throw new ConflictException('Phone already exists');
+        }
+
+        const existingOrganizationWithRccm = await organizationsRepository
+          .createQueryBuilder('organization')
+          .where('organization.rccm = :rccm', { rccm: normalizedRccm })
+          .getOne();
+        if (existingOrganizationWithRccm) {
+          throw new ConflictException('RCCM already exists');
+        }
+
+        const existingOrganizationWithEmail = await organizationsRepository
+          .createQueryBuilder('organization')
+          .where('organization.email = :email', { email: organizationEmail })
+          .getOne();
+        if (existingOrganizationWithEmail) {
+          throw new ConflictException('Organization email already exists');
+        }
+
+        const existingUserWithEmail = await usersRepository.findOne({
+          where: { email: organizationEmail },
+        });
+        if (existingUserWithEmail) {
+          throw new ConflictException('Email already exists');
+        }
+
+        const pinHash = await argon2.hash(registerDto.pin);
+        const createdUser = usersRepository.create({
+          firstName: registerDto.firstName.trim(),
+          lastName: registerDto.lastName.trim(),
+          phone: normalizedPhone,
+          email: organizationEmail,
+          role: UserRole.ORG_OWNER,
+          status: AccountStatus.ACTIVE,
+          isPhoneVerified: true,
+          pinHash,
+          qrCodeToken: null,
+          referralCode: null,
+          isTestAccount: false,
+        });
+        const savedUser = await usersRepository.save(createdUser);
+
+        const affiliationCode =
+          await this.generateUniqueOrganizationAffiliationCode(
+            organizationsRepository,
+          );
+
+        const createdOrganization = organizationsRepository.create({
+          name: organizationName,
+          rccm: normalizedRccm,
+          email: organizationEmail,
+          status: AccountStatus.ACTIVE,
+          vehicleCount: registerDto.vehicleCount ?? null,
+          affiliationCode,
+          ownerId: savedUser.id,
+        });
+        const savedOrganization =
+          await organizationsRepository.save(createdOrganization);
+
+        return { user: savedUser, organization: savedOrganization };
+      },
+    );
+
+    const tokens = await this.generateTokens(user);
+    await this.usersService.updateLastLoginAt(user.id);
+
+    await this.logAudit(AuditAction.USER_CREATED, user.id, 'USER', user.id, {
+      role: user.role,
+      phone: user.phone,
+    });
+    await this.logAudit(
+      AuditAction.ORGANIZATION_CREATED,
+      user.id,
+      'ORGANIZATION',
+      organization.id,
+      {
+        ownerId: user.id,
+        affiliationCode: organization.affiliationCode,
+      },
+    );
+
+    return {
+      ...tokens,
+      user: this.toAuthUserResponse(user),
+      organization: this.toAuthOrganizationResponse(organization),
+    };
+  }
+
   async refreshToken(refreshTokenDto: RefreshTokenDto): Promise<AuthTokens> {
     // Vérifie le refresh token puis émet une nouvelle paire access/refresh.
     const authConfig = this.getAuthConfig();
@@ -214,8 +338,8 @@ export class AuthService {
 
   async validateUserCredentials(phone: string, pin: string): Promise<User> {
     // Ne jamais exposer la raison précise d'échec pour éviter les fuites d'information.
-    // console.log('[LOGIN DEBUG] Tentative de login pour phone:', phone);
-    const user = await this.usersService.findByPhone(phone);
+    const normalizedPhone = this.normalizePhone(phone);
+    const user = await this.usersService.findByPhone(normalizedPhone);
     // console.log('[LOGIN DEBUG] user trouvé:', !!user);
     // console.log('[LOGIN DEBUG] phone DB:', user?.phone);
     // console.log('[LOGIN DEBUG] status:', user?.status);
@@ -223,13 +347,12 @@ export class AuthService {
 
     if (!user) {
       await this.logAudit(AuditAction.LOGIN_FAILED, null, 'USER', null, {
-        phone: this.normalizePhone(phone),
+        phone: normalizedPhone,
       });
       throw new UnauthorizedException('Invalid credentials');
     }
 
     const isPinValid = await argon2.verify(user.pinHash, pin);
-    console.log('[LOGIN DEBUG] pin valide:', isPinValid);
 
     if (!isPinValid) {
       await this.logAudit(AuditAction.LOGIN_FAILED, null, 'USER', null, {
@@ -289,14 +412,27 @@ export class AuthService {
     };
   }
 
+  private toAuthOrganizationResponse(
+    organization: Organization,
+  ): AuthOrganizationResponse {
+    return {
+      id: organization.id,
+      name: organization.name,
+      rccm: organization.rccm as string,
+      affiliationCode: organization.affiliationCode,
+      status: organization.status,
+    };
+  }
+
   private normalizePhone(phone: string): string {
     const clean = phone.replace(/\D/g, '');
+    const normalized = clean.startsWith('00') ? clean.slice(2) : clean;
 
-    if (clean.startsWith('225')) {
-      return `+${clean}`;
+    if (normalized.startsWith('225')) {
+      return `+${normalized}`;
     }
 
-    return `+225${clean}`;
+    return `+225${normalized}`;
   }
 
   private generateQrCodeToken(): string {
@@ -325,6 +461,39 @@ export class AuthService {
     }
 
     throw new ConflictException('Unable to generate unique referral code');
+  }
+
+  private async generateUniqueOrganizationAffiliationCode(
+    organizationsRepository?: Repository<Organization>,
+  ): Promise<string> {
+    const repository = organizationsRepository ?? this.organizationsRepository;
+
+    for (let i = 0; i < 20; i += 1) {
+      const randomPart = this.generateCodeSuffix(8);
+      const candidate = `ORGAF-${randomPart}`;
+
+      const existing = await repository.findOne({
+        where: { affiliationCode: candidate },
+      });
+
+      if (!existing) {
+        return candidate;
+      }
+    }
+
+    throw new ConflictException('Unable to generate unique affiliation code');
+  }
+
+  private generateCodeSuffix(length: number): string {
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const bytes = randomBytes(length);
+    let result = '';
+
+    for (let i = 0; i < length; i += 1) {
+      result += alphabet[bytes[i] % alphabet.length];
+    }
+
+    return result;
   }
 
   private getAuthConfig(): AuthConfig {
