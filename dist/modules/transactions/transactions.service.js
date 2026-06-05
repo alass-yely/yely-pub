@@ -17,11 +17,15 @@ const common_1 = require("@nestjs/common");
 const typeorm_1 = require("@nestjs/typeorm");
 const typeorm_2 = require("typeorm");
 const audit_action_enum_1 = require("../../common/enums/audit-action.enum");
+const cashback_source_enum_1 = require("../../common/enums/cashback-source.enum");
 const user_role_enum_1 = require("../../common/enums/user-role.enum");
 const transaction_status_enum_1 = require("../../common/enums/transaction-status.enum");
 const pagination_util_1 = require("../../common/utils/pagination.util");
 const audit_logs_service_1 = require("../audit-logs/audit-logs.service");
+const cashback_entry_entity_1 = require("../cashback/entities/cashback-entry.entity");
 const organization_entity_1 = require("../organizations/entities/organization.entity");
+const pump_entity_1 = require("../stations/entities/pump.entity");
+const station_work_sessions_service_1 = require("../stations/station-work-sessions.service");
 const station_entity_1 = require("../stations/entities/station.entity");
 const transaction_entity_1 = require("./entities/transaction.entity");
 const user_entity_1 = require("../users/entities/user.entity");
@@ -30,14 +34,20 @@ let TransactionsService = class TransactionsService {
     transactionsRepository;
     usersRepository;
     stationsRepository;
+    pumpsRepository;
     organizationsRepository;
     auditLogsService;
-    constructor(transactionsRepository, usersRepository, stationsRepository, organizationsRepository, auditLogsService) {
+    stationWorkSessionsService;
+    dataSource;
+    constructor(transactionsRepository, usersRepository, stationsRepository, pumpsRepository, organizationsRepository, auditLogsService, stationWorkSessionsService, dataSource) {
         this.transactionsRepository = transactionsRepository;
         this.usersRepository = usersRepository;
         this.stationsRepository = stationsRepository;
+        this.pumpsRepository = pumpsRepository;
         this.organizationsRepository = organizationsRepository;
         this.auditLogsService = auditLogsService;
+        this.stationWorkSessionsService = stationWorkSessionsService;
+        this.dataSource = dataSource;
     }
     async create(dto, currentUser) {
         if (![user_role_enum_1.UserRole.CASHIER, user_role_enum_1.UserRole.STATION_MANAGER].includes(currentUser.role)) {
@@ -47,14 +57,29 @@ let TransactionsService = class TransactionsService {
             throw new common_1.BadRequestException('Pump photo is required');
         }
         const driver = await this.resolveDriver(dto);
-        const cashier = await this.usersRepository.findOne({
+        const operator = await this.usersRepository.findOne({
             where: { id: currentUser.id },
         });
-        if (!cashier) {
+        if (!operator) {
             throw new common_1.NotFoundException('Operator not found');
         }
+        let resolvedStationId = dto.stationId;
+        let resolvedPumpId = null;
+        let resolvedWorkSessionId = null;
+        let resolvedCashierId = operator.id;
+        if (currentUser.role === user_role_enum_1.UserRole.CASHIER) {
+            const openSession = await this.stationWorkSessionsService.findOpenSessionForCashierOrFail(currentUser.id);
+            resolvedStationId = openSession.station.id;
+            resolvedPumpId = openSession.pump.id;
+            resolvedWorkSessionId = openSession.sessionId;
+            resolvedCashierId = currentUser.id;
+        }
+        else if (!resolvedStationId) {
+            throw new common_1.BadRequestException('stationId is required');
+        }
+        const stationIdForCreation = resolvedStationId;
         const station = await this.stationsRepository.findOne({
-            where: { id: dto.stationId },
+            where: { id: stationIdForCreation },
             relations: { brand: true },
         });
         if (!station) {
@@ -65,6 +90,18 @@ let TransactionsService = class TransactionsService {
         }
         if (!station.brand) {
             throw new common_1.NotFoundException('Station brand not found');
+        }
+        if (currentUser.role === user_role_enum_1.UserRole.CASHIER && resolvedPumpId) {
+            const pump = await this.pumpsRepository.findOne({
+                where: {
+                    id: resolvedPumpId,
+                    stationId: station.id,
+                    isActive: true,
+                },
+            });
+            if (!pump) {
+                throw new common_1.BadRequestException('Pump must be active');
+            }
         }
         let organizationId = null;
         if (dto.organizationId) {
@@ -87,8 +124,10 @@ let TransactionsService = class TransactionsService {
         const transaction = this.transactionsRepository.create({
             reference,
             driverId: driver.id,
-            cashierId: cashier.id,
+            cashierId: resolvedCashierId,
             stationId: station.id,
+            pumpId: resolvedPumpId,
+            workSessionId: resolvedWorkSessionId,
             organizationId,
             fuelType: dto.fuelType,
             liters,
@@ -102,11 +141,43 @@ let TransactionsService = class TransactionsService {
             cancellationReason: null,
             flagReason: null,
         });
-        await this.transactionsRepository.save(transaction);
+        await this.dataSource.transaction(async (manager) => {
+            const transactionsRepository = manager.getRepository(transaction_entity_1.Transaction);
+            const cashbackEntriesRepository = manager.getRepository(cashback_entry_entity_1.CashbackEntry);
+            const savedTransaction = await transactionsRepository.save(transaction);
+            const existingCashbackEntry = await cashbackEntriesRepository.findOne({
+                where: { transactionId: savedTransaction.id },
+            });
+            if (!existingCashbackEntry) {
+                try {
+                    await cashbackEntriesRepository.save(cashbackEntriesRepository.create({
+                        driverId: savedTransaction.driverId,
+                        stationId: savedTransaction.stationId,
+                        stationBrandId: station.brand.id,
+                        transactionId: savedTransaction.id,
+                        source: cashback_source_enum_1.CashbackSource.TRANSACTION,
+                        liters: savedTransaction.liters,
+                        rate: savedTransaction.cashbackRatePerLiter,
+                        amount: savedTransaction.cashbackAmount,
+                    }));
+                }
+                catch (error) {
+                    if (this.isUniqueViolation(error) &&
+                        this.extractConstraintName(error) ===
+                            'uq_cashback_entries_transaction_id') {
+                        return;
+                    }
+                    throw error;
+                }
+            }
+        });
         await this.logAudit(audit_action_enum_1.AuditAction.TRANSACTION_CREATED, currentUser.id, 'TRANSACTION', transaction.id, {
             reference: transaction.reference,
             stationId: transaction.stationId,
             driverId: transaction.driverId,
+            pumpId: transaction.pumpId,
+            workSessionId: transaction.workSessionId,
+            cashierId: transaction.cashierId,
             amount: transaction.amount,
             liters: transaction.liters,
         });
@@ -114,6 +185,9 @@ let TransactionsService = class TransactionsService {
             reference: transaction.reference,
             driverId: transaction.driverId,
             stationId: transaction.stationId,
+            pumpId: transaction.pumpId,
+            workSessionId: transaction.workSessionId,
+            cashierId: transaction.cashierId,
             amount: transaction.amount,
             liters: transaction.liters,
             confirmedAt: transaction.confirmedAt?.toISOString() ?? null,
@@ -170,6 +244,8 @@ let TransactionsService = class TransactionsService {
             .createQueryBuilder('transaction')
             .leftJoinAndSelect('transaction.driver', 'driver')
             .leftJoinAndSelect('transaction.cashier', 'cashier')
+            .leftJoinAndSelect('transaction.pump', 'pump')
+            .leftJoinAndSelect('transaction.workSession', 'workSession')
             .leftJoinAndSelect('transaction.station', 'station')
             .leftJoinAndSelect('station.brand', 'brand')
             .leftJoinAndSelect('transaction.organization', 'organization')
@@ -231,6 +307,8 @@ let TransactionsService = class TransactionsService {
             relations: {
                 driver: true,
                 cashier: true,
+                pump: true,
+                workSession: true,
                 station: { brand: true },
                 organization: true,
             },
@@ -329,6 +407,21 @@ let TransactionsService = class TransactionsService {
                 role: transaction.cashier.role,
                 status: transaction.cashier.status,
             },
+            pump: transaction.pump
+                ? {
+                    id: transaction.pump.id,
+                    label: transaction.pump.label,
+                    pumpCode: transaction.pump.pumpCode,
+                    fuelType: transaction.pump.fuelType,
+                }
+                : null,
+            workSession: transaction.workSession
+                ? {
+                    id: transaction.workSession.id,
+                    status: transaction.workSession.status,
+                    openedAt: transaction.workSession.openedAt,
+                }
+                : null,
             station: {
                 id: transaction.station.id,
                 name: transaction.station.name,
@@ -367,6 +460,18 @@ let TransactionsService = class TransactionsService {
         catch {
         }
     }
+    isUniqueViolation(error) {
+        return (error instanceof typeorm_2.QueryFailedError &&
+            error
+                .driverError?.code === '23505');
+    }
+    extractConstraintName(error) {
+        if (!(error instanceof typeorm_2.QueryFailedError)) {
+            return undefined;
+        }
+        return error
+            .driverError?.constraint;
+    }
 };
 exports.TransactionsService = TransactionsService;
 exports.TransactionsService = TransactionsService = __decorate([
@@ -374,11 +479,15 @@ exports.TransactionsService = TransactionsService = __decorate([
     __param(0, (0, typeorm_1.InjectRepository)(transaction_entity_1.Transaction)),
     __param(1, (0, typeorm_1.InjectRepository)(user_entity_1.User)),
     __param(2, (0, typeorm_1.InjectRepository)(station_entity_1.Station)),
-    __param(3, (0, typeorm_1.InjectRepository)(organization_entity_1.Organization)),
+    __param(3, (0, typeorm_1.InjectRepository)(pump_entity_1.Pump)),
+    __param(4, (0, typeorm_1.InjectRepository)(organization_entity_1.Organization)),
     __metadata("design:paramtypes", [typeorm_2.Repository,
         typeorm_2.Repository,
         typeorm_2.Repository,
         typeorm_2.Repository,
-        audit_logs_service_1.AuditLogsService])
+        typeorm_2.Repository,
+        audit_logs_service_1.AuditLogsService,
+        station_work_sessions_service_1.StationWorkSessionsService,
+        typeorm_2.DataSource])
 ], TransactionsService);
 //# sourceMappingURL=transactions.service.js.map

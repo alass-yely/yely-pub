@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  InternalServerErrorException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -17,7 +18,12 @@ import { AuditLog } from '../audit-logs/entities/audit-log.entity';
 import { StationBrand } from '../station-brands/entities/station-brand.entity';
 import { Transaction } from '../transactions/entities/transaction.entity';
 import { UsersService } from '../users/users.service';
+import { AdminStationsQueryDto } from './dto/admin-stations-query.dto';
 import { CreateStationDto } from './dto/create-station.dto';
+import { CreateMyStationDto } from './dto/create-my-station.dto';
+import { MyStationsQueryDto } from './dto/my-stations-query.dto';
+import { UpdateMyStationDto } from './dto/update-my-station.dto';
+import { UpdateStationStatusDto } from './dto/update-station-status.dto';
 import { UpdateStationDto } from './dto/update-station.dto';
 import { Station } from './entities/station.entity';
 
@@ -42,6 +48,7 @@ export type StationResponse = {
   id: string;
   name: string;
   stationCode: string;
+  ownerId: string;
   rccm: string | null;
   managerName: string | null;
   address: string | null;
@@ -144,6 +151,148 @@ export class StationsService {
     const data = stations.map((station) => this.toResponse(station));
 
     return toPaginatedResponse(data, query.page, query.limit, totalItems);
+  }
+
+  async createMyStation(
+    ownerId: string,
+    dto: CreateMyStationDto,
+  ): Promise<StationResponse> {
+    await this.validateBrand(dto.brandId);
+
+    const station = this.stationsRepository.create({
+      name: dto.name,
+      stationCode: await this.generateUniqueStationCode(),
+      brandId: dto.brandId,
+      ownerId,
+      address: dto.address?.trim() || null,
+      status: AccountStatus.ACTIVE,
+    });
+
+    const savedStation = await this.stationsRepository.save(station);
+    await this.logAudit(
+      AuditAction.STATION_CREATED,
+      ownerId,
+      'STATION',
+      savedStation.id,
+      {
+        ownerId: savedStation.ownerId,
+        brandId: savedStation.brandId,
+        stationCode: savedStation.stationCode,
+      },
+    );
+
+    return this.findById(savedStation.id);
+  }
+
+  async findMyStations(
+    ownerId: string,
+    query: MyStationsQueryDto,
+  ): Promise<PaginatedResponse<StationResponse>> {
+    const qb = this.stationsRepository
+      .createQueryBuilder('station')
+      .leftJoinAndSelect('station.brand', 'brand')
+      .leftJoinAndSelect('station.owner', 'owner')
+      .where('station.ownerId = :ownerId', { ownerId })
+      .orderBy('station.createdAt', 'DESC')
+      .skip((query.page - 1) * query.limit)
+      .take(query.limit);
+
+    const [stations, totalItems] = await qb.getManyAndCount();
+    const data = stations.map((station) => this.toResponse(station));
+    return toPaginatedResponse(data, query.page, query.limit, totalItems);
+  }
+
+  async findMyStationById(ownerId: string, stationId: string): Promise<StationResponse> {
+    const station = await this.stationsRepository.findOne({
+      where: { id: stationId, ownerId },
+      relations: { brand: true, owner: true },
+    });
+
+    if (!station) {
+      throw new NotFoundException('Station not found');
+    }
+
+    return this.toResponse(station);
+  }
+
+  async updateMyStation(
+    ownerId: string,
+    stationId: string,
+    dto: UpdateMyStationDto,
+  ): Promise<StationResponse> {
+    const station = await this.stationsRepository.findOne({
+      where: { id: stationId, ownerId },
+    });
+    if (!station) {
+      throw new NotFoundException('Station not found');
+    }
+
+    if (dto.brandId && dto.brandId !== station.brandId) {
+      await this.validateBrand(dto.brandId);
+      station.brandId = dto.brandId;
+    }
+
+    if (dto.name !== undefined) {
+      station.name = dto.name;
+    }
+
+    if (dto.address !== undefined) {
+      station.address = dto.address || null;
+    }
+
+    const savedStation = await this.stationsRepository.save(station);
+    return this.findMyStationById(ownerId, savedStation.id);
+  }
+
+  async findAllAdminStations(
+    query: AdminStationsQueryDto,
+  ): Promise<PaginatedResponse<StationResponse>> {
+    const qb = this.stationsRepository
+      .createQueryBuilder('station')
+      .leftJoinAndSelect('station.brand', 'brand')
+      .leftJoinAndSelect('station.owner', 'owner')
+      .orderBy('station.createdAt', 'DESC');
+
+    if (query.status) {
+      qb.andWhere('station.status = :status', { status: query.status });
+    }
+
+    if (query.brandId) {
+      qb.andWhere('station.brandId = :brandId', { brandId: query.brandId });
+    }
+
+    if (query.ownerId) {
+      qb.andWhere('station.ownerId = :ownerId', { ownerId: query.ownerId });
+    }
+
+    if (query.search?.trim()) {
+      const search = `%${query.search.trim()}%`;
+      qb.andWhere(
+        '(station.name ILIKE :search OR station.stationCode ILIKE :search OR station.address ILIKE :search OR brand.name ILIKE :search OR owner.firstName ILIKE :search OR owner.lastName ILIKE :search OR owner.phone ILIKE :search)',
+        { search },
+      );
+    }
+
+    qb.skip((query.page - 1) * query.limit).take(query.limit);
+    const [stations, totalItems] = await qb.getManyAndCount();
+    const data = stations.map((station) => this.toResponse(station));
+    return toPaginatedResponse(data, query.page, query.limit, totalItems);
+  }
+
+  async updateStationStatusByAdmin(
+    stationId: string,
+    dto: UpdateStationStatusDto,
+  ): Promise<StationResponse> {
+    const station = await this.stationsRepository.findOne({
+      where: { id: stationId },
+    });
+    if (!station) {
+      throw new NotFoundException('Station not found');
+    }
+
+    station.status = dto.status;
+    const savedStation = await this.stationsRepository.save(station);
+    return this.findById(savedStation.id);
   }
 
   async findById(id: string): Promise<StationResponse> {
@@ -366,6 +515,26 @@ export class StationsService {
     }
   }
 
+  private async generateUniqueStationCode(): Promise<string> {
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    for (let i = 0; i < 5; i += 1) {
+      let suffix = '';
+      for (let j = 0; j < 6; j += 1) {
+        suffix += alphabet[Math.floor(Math.random() * alphabet.length)];
+      }
+      const candidate = `ST-${suffix}`;
+      const existing = await this.stationsRepository.findOne({
+        where: { stationCode: candidate },
+      });
+      if (!existing) {
+        return candidate;
+      }
+    }
+    throw new InternalServerErrorException(
+      'Unable to generate station code. Please retry.',
+    );
+  }
+
   private async validateBrand(brandId: string): Promise<void> {
     const brand = await this.stationBrandsRepository.findOne({
       where: { id: brandId },
@@ -393,6 +562,7 @@ export class StationsService {
       id: station.id,
       name: station.name,
       stationCode: station.stationCode,
+      ownerId: station.ownerId,
       rccm: station.rccm,
       managerName: station.managerName,
       address: station.address,

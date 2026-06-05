@@ -14,6 +14,8 @@ const base_entity_1 = require("../../../common/base/base.entity");
 const fuel_type_enum_1 = require("../../../common/enums/fuel-type.enum");
 const transaction_status_enum_1 = require("../../../common/enums/transaction-status.enum");
 const organization_entity_1 = require("../../organizations/entities/organization.entity");
+const pump_entity_1 = require("../../stations/entities/pump.entity");
+const station_work_session_entity_1 = require("../../stations/entities/station-work-session.entity");
 const station_entity_1 = require("../../stations/entities/station.entity");
 const user_entity_1 = require("../../users/entities/user.entity");
 const typeorm_1 = require("typeorm");
@@ -21,6 +23,8 @@ let Transaction = class Transaction extends base_entity_1.AppBaseEntity {
     reference;
     driverId;
     cashierId;
+    pumpId;
+    workSessionId;
     stationId;
     organizationId;
     fuelType;
@@ -36,6 +40,8 @@ let Transaction = class Transaction extends base_entity_1.AppBaseEntity {
     flagReason;
     driver;
     cashier;
+    pump;
+    workSession;
     station;
     organization;
 };
@@ -55,6 +61,16 @@ __decorate([
     (0, typeorm_1.Column)({ type: 'uuid', name: 'cashier_id' }),
     __metadata("design:type", String)
 ], Transaction.prototype, "cashierId", void 0);
+__decorate([
+    (0, typeorm_1.Index)('idx_transactions_pump_id', ['pumpId']),
+    (0, typeorm_1.Column)({ type: 'uuid', name: 'pump_id', nullable: true }),
+    __metadata("design:type", Object)
+], Transaction.prototype, "pumpId", void 0);
+__decorate([
+    (0, typeorm_1.Index)('idx_transactions_work_session_id', ['workSessionId']),
+    (0, typeorm_1.Column)({ type: 'uuid', name: 'work_session_id', nullable: true }),
+    __metadata("design:type", Object)
+], Transaction.prototype, "workSessionId", void 0);
 __decorate([
     (0, typeorm_1.Index)('idx_transactions_station_id', ['stationId']),
     (0, typeorm_1.Column)({ type: 'uuid', name: 'station_id' }),
@@ -128,6 +144,16 @@ __decorate([
     (0, typeorm_1.JoinColumn)({ name: 'cashier_id' }),
     __metadata("design:type", user_entity_1.User)
 ], Transaction.prototype, "cashier", void 0);
+__decorate([
+    (0, typeorm_1.ManyToOne)(() => pump_entity_1.Pump, { nullable: true }),
+    (0, typeorm_1.JoinColumn)({ name: 'pump_id' }),
+    __metadata("design:type", Object)
+], Transaction.prototype, "pump", void 0);
+__decorate([
+    (0, typeorm_1.ManyToOne)(() => station_work_session_entity_1.StationWorkSession, { nullable: true }),
+    (0, typeorm_1.JoinColumn)({ name: 'work_session_id' }),
+    __metadata("design:type", Object)
+], Transaction.prototype, "workSession", void 0);
 __decorate([
     (0, typeorm_1.ManyToOne)(() => station_entity_1.Station, { nullable: false }),
     (0, typeorm_1.JoinColumn)({ name: 'station_id' }),

@@ -30,7 +30,10 @@ export class TransactionsController {
 
   @ApiOperation({ summary: 'Créer une transaction carburant' })
   @ApiBody({ type: CreateTransactionDto })
-  @ApiOkResponse({ description: 'Transaction créée et confirmée' })
+  @ApiOkResponse({
+    description:
+      'Transaction créée et confirmée. Pour CASHIER, station/pump/workSession sont dérivés de la session OPEN.',
+  })
   @ApiNotFoundResponse({ description: 'Driver, station ou organisation introuvable' })
   @ApiForbiddenResponse({
     description: 'Opération réservée à CASHIER ou STATION_MANAGER',

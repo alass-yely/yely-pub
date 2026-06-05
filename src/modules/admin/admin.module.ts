@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AccountActiveGuard } from '../../common/guards/account-active.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
+import { DriverOrganizationMembership } from '../organizations/entities/driver-organization-membership.entity';
 import { Organization } from '../organizations/entities/organization.entity';
 import { StationBrand } from '../station-brands/entities/station-brand.entity';
 import { Station } from '../stations/entities/station.entity';
@@ -18,6 +19,7 @@ import { AdminService } from './admin.service';
       Station,
       StationBrand,
       Organization,
+      DriverOrganizationMembership,
     ]),
   ],
   controllers: [AdminController],

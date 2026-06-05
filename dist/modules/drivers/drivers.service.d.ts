@@ -2,7 +2,7 @@ import { Repository } from 'typeorm';
 import type { CurrentUser } from '../../common/interfaces/current-user.interface';
 import { PaginatedResponse } from '../../common/interfaces/paginated-response.interface';
 import { CashbackService, DriverCashbackSummaryResponse } from '../cashback/cashback.service';
-import { DriverReferralSummaryResponse, DriverAffiliationResponse, NetworkService } from '../network/network.service';
+import { DriverReferralSummaryResponse, DriverAffiliationResponse, DriverReferralBonusSummaryResponse, NetworkService } from '../network/network.service';
 import { Transaction } from '../transactions/entities/transaction.entity';
 import { User } from '../users/entities/user.entity';
 import { DriverTransactionsQueryDto } from './dto/driver-transactions-query.dto';
@@ -70,6 +70,7 @@ export declare class DriversService {
     resolveByQrToken(qrCodeToken: string): Promise<DriverQrLookupResponse>;
     getMyAffiliation(currentUser: CurrentUser): Promise<DriverAffiliationResponse | null>;
     getMyReferralSummary(currentUser: CurrentUser): Promise<DriverReferralSummaryResponse>;
+    getMyReferralBonusSummary(currentUser: CurrentUser): Promise<DriverReferralBonusSummaryResponse>;
     private ensureDriver;
     private getDriverByIdOrThrow;
     private getActiveDriverByIdOrThrow;

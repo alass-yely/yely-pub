@@ -1,10 +1,13 @@
-import { Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 import { UserRole } from '../../common/enums/user-role.enum';
 import { TransactionStatus } from '../../common/enums/transaction-status.enum';
 import type { CurrentUser } from '../../common/interfaces/current-user.interface';
 import { PaginatedResponse } from '../../common/interfaces/paginated-response.interface';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { Organization } from '../organizations/entities/organization.entity';
+import { Pump } from '../stations/entities/pump.entity';
+import { StationWorkSessionStatus } from '../../common/enums/station-work-session-status.enum';
+import { StationWorkSessionsService } from '../stations/station-work-sessions.service';
 import { Station } from '../stations/entities/station.entity';
 import { Transaction } from './entities/transaction.entity';
 import { User } from '../users/entities/user.entity';
@@ -37,6 +40,17 @@ export type TransactionResponse = {
     confirmedAt: Date | null;
     driver: UserSummary;
     cashier: UserSummary;
+    pump: {
+        id: string;
+        label: string;
+        pumpCode: string;
+        fuelType: Pump['fuelType'];
+    } | null;
+    workSession: {
+        id: string;
+        status: StationWorkSessionStatus;
+        openedAt: Date;
+    } | null;
     station: {
         id: string;
         name: string;
@@ -58,9 +72,12 @@ export declare class TransactionsService {
     private readonly transactionsRepository;
     private readonly usersRepository;
     private readonly stationsRepository;
+    private readonly pumpsRepository;
     private readonly organizationsRepository;
     private readonly auditLogsService;
-    constructor(transactionsRepository: Repository<Transaction>, usersRepository: Repository<User>, stationsRepository: Repository<Station>, organizationsRepository: Repository<Organization>, auditLogsService: AuditLogsService);
+    private readonly stationWorkSessionsService;
+    private readonly dataSource;
+    constructor(transactionsRepository: Repository<Transaction>, usersRepository: Repository<User>, stationsRepository: Repository<Station>, pumpsRepository: Repository<Pump>, organizationsRepository: Repository<Organization>, auditLogsService: AuditLogsService, stationWorkSessionsService: StationWorkSessionsService, dataSource: DataSource);
     create(dto: CreateTransactionDto, currentUser: CurrentUser): Promise<TransactionResponse>;
     private resolveDriver;
     findAll(query: TransactionListQueryDto): Promise<PaginatedResponse<TransactionResponse>>;
@@ -75,5 +92,7 @@ export declare class TransactionsService {
     private multiplyDecimalStrings;
     private toResponse;
     private logAudit;
+    private isUniqueViolation;
+    private extractConstraintName;
 }
 export {};

@@ -40,6 +40,12 @@ const ensureUploadsDirectoryExists = (): void => {
   mkdirSync(UPLOADS_DIR, { recursive: true });
 };
 
+const ALLOWED_PUMP_PHOTO_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+]);
+
 const normalizeExtension = (mimetype: string, originalName: string): string => {
   if (mimetype === 'image/jpeg') {
     return '.jpg';
@@ -88,6 +94,19 @@ export class UploadsController {
   @Roles(UserRole.CASHIER, UserRole.STATION_MANAGER, UserRole.YELY_ADMIN)
   @UseInterceptors(
     FileInterceptor('file', {
+      fileFilter: (_req, file, cb) => {
+        if (!ALLOWED_PUMP_PHOTO_MIME_TYPES.has(file.mimetype)) {
+          cb(
+            new BadRequestException(
+              'Only JPEG, PNG and WEBP images are allowed',
+            ),
+            false,
+          );
+          return;
+        }
+
+        cb(null, true);
+      },
       storage: diskStorage({
         destination: (_req, _file, cb) => {
           ensureUploadsDirectoryExists();
@@ -104,9 +123,6 @@ export class UploadsController {
   uploadPumpPhoto(
     @UploadedFile(
       new ParseFilePipeBuilder()
-        .addFileTypeValidator({
-          fileType: /^(image\/jpeg|image\/png|image\/webp)$/,
-        })
         .addMaxSizeValidator({ maxSize: 5 * 1024 * 1024 })
         .build({
           fileIsRequired: true,

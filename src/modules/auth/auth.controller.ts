@@ -20,6 +20,7 @@ import { AuthTokensResponseDto } from './dto/auth-tokens-response.dto';
 import { RegisterDriverDto } from './dto/register-driver.dto';
 import { RegisterOrganizationOwnerDto } from './dto/register-organization-owner.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
+import { StationCashierLoginDto } from './dto/station-cashier-login.dto';
 import { AuthService } from './auth.service';
 
 @ApiTags('Auth')
@@ -37,6 +38,17 @@ export class AuthController {
   @Post('login')
   login(@Body() loginDto: LoginDto) {
     return this.authService.login(loginDto);
+  }
+
+  @ApiOperation({
+    summary: 'Connexion pompiste CASHIER via stationCode + phone + PIN',
+  })
+  @ApiBody({ type: StationCashierLoginDto })
+  @ApiOkResponse({ description: 'Connexion pompiste réussie' })
+  @ApiUnauthorizedResponse({ description: 'Invalid station code, phone or PIN' })
+  @Post('station/cashier/login')
+  stationCashierLogin(@Body() dto: StationCashierLoginDto) {
+    return this.authService.loginStationCashier(dto);
   }
 
   @ApiOperation({ summary: "Inscription autonome d'un chauffeur DRIVER" })

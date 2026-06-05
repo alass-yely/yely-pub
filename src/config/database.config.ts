@@ -13,7 +13,9 @@ import { OrganizationLead } from '../modules/organizations/entities/organization
 import { OrganizationStaffAssignment } from '../modules/organizations/entities/organization-staff-assignment.entity';
 import { Organization } from '../modules/organizations/entities/organization.entity';
 import { StationBrand } from '../modules/station-brands/entities/station-brand.entity';
+import { Pump } from '../modules/stations/entities/pump.entity';
 import { StationStaffAssignment } from '../modules/stations/entities/station-staff-assignment.entity';
+import { StationWorkSession } from '../modules/stations/entities/station-work-session.entity';
 import { Station } from '../modules/stations/entities/station.entity';
 import { Transaction } from '../modules/transactions/entities/transaction.entity';
 import { User } from '../modules/users/entities/user.entity';
@@ -25,7 +27,9 @@ export const DATABASE_ENTITIES: DatabaseEntities = [
   Organization,
   StationBrand,
   Station,
+  Pump,
   StationStaffAssignment,
+  StationWorkSession,
   OrganizationStaffAssignment,
   DriverOrganizationMembership,
   OrganizationLead,

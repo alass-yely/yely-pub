@@ -43,7 +43,9 @@ exports.TransactionsController = TransactionsController;
 __decorate([
     (0, swagger_1.ApiOperation)({ summary: 'Créer une transaction carburant' }),
     (0, swagger_1.ApiBody)({ type: create_transaction_dto_1.CreateTransactionDto }),
-    (0, swagger_1.ApiOkResponse)({ description: 'Transaction créée et confirmée' }),
+    (0, swagger_1.ApiOkResponse)({
+        description: 'Transaction créée et confirmée. Pour CASHIER, station/pump/workSession sont dérivés de la session OPEN.',
+    }),
     (0, swagger_1.ApiNotFoundResponse)({ description: 'Driver, station ou organisation introuvable' }),
     (0, swagger_1.ApiForbiddenResponse)({
         description: 'Opération réservée à CASHIER ou STATION_MANAGER',

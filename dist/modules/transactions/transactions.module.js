@@ -12,8 +12,11 @@ const typeorm_1 = require("@nestjs/typeorm");
 const account_active_guard_1 = require("../../common/guards/account-active.guard");
 const roles_guard_1 = require("../../common/guards/roles.guard");
 const audit_logs_module_1 = require("../audit-logs/audit-logs.module");
+const cashback_entry_entity_1 = require("../cashback/entities/cashback-entry.entity");
 const organization_entity_1 = require("../organizations/entities/organization.entity");
+const pump_entity_1 = require("../stations/entities/pump.entity");
 const station_entity_1 = require("../stations/entities/station.entity");
+const stations_module_1 = require("../stations/stations.module");
 const user_entity_1 = require("../users/entities/user.entity");
 const transaction_entity_1 = require("./entities/transaction.entity");
 const transactions_controller_1 = require("./transactions.controller");
@@ -24,8 +27,16 @@ exports.TransactionsModule = TransactionsModule;
 exports.TransactionsModule = TransactionsModule = __decorate([
     (0, common_1.Module)({
         imports: [
-            typeorm_1.TypeOrmModule.forFeature([transaction_entity_1.Transaction, user_entity_1.User, station_entity_1.Station, organization_entity_1.Organization]),
+            typeorm_1.TypeOrmModule.forFeature([
+                transaction_entity_1.Transaction,
+                user_entity_1.User,
+                station_entity_1.Station,
+                pump_entity_1.Pump,
+                organization_entity_1.Organization,
+                cashback_entry_entity_1.CashbackEntry,
+            ]),
             audit_logs_module_1.AuditLogsModule,
+            stations_module_1.StationsModule,
         ],
         controllers: [transactions_controller_1.TransactionsController],
         providers: [transactions_service_1.TransactionsService, account_active_guard_1.AccountActiveGuard, roles_guard_1.RolesGuard],

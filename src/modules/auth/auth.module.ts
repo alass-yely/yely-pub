@@ -8,6 +8,9 @@ import { AccountActiveGuard } from '../../common/guards/account-active.guard';
 import { AuditLogsModule } from '../audit-logs/audit-logs.module';
 import { NetworkLink } from '../network/entities/network-link.entity';
 import { Organization } from '../organizations/entities/organization.entity';
+import { Pump } from '../stations/entities/pump.entity';
+import { StationStaffAssignment } from '../stations/entities/station-staff-assignment.entity';
+import { Station } from '../stations/entities/station.entity';
 import { User } from '../users/entities/user.entity';
 import { UsersModule } from '../users/users.module';
 import { AuthController } from './auth.controller';
@@ -34,7 +37,14 @@ import type { StringValue } from 'ms';
         };
       },
     }),
-    TypeOrmModule.forFeature([User, NetworkLink, Organization]),
+    TypeOrmModule.forFeature([
+      User,
+      NetworkLink,
+      Organization,
+      Station,
+      Pump,
+      StationStaffAssignment,
+    ]),
     AuditLogsModule,
     UsersModule,
   ],

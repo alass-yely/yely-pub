@@ -60,7 +60,11 @@ __decorate([
 ], NetworkController.prototype, "findAll", null);
 __decorate([
     (0, swagger_1.ApiOperation)({ summary: 'Obtenir un lien réseau par identifiant' }),
-    (0, swagger_1.ApiParam)({ name: 'id', description: 'Identifiant du lien réseau', format: 'uuid' }),
+    (0, swagger_1.ApiParam)({
+        name: 'id',
+        description: 'Identifiant du lien réseau',
+        format: 'uuid',
+    }),
     (0, swagger_1.ApiOkResponse)({ description: 'Lien réseau trouvé' }),
     (0, swagger_1.ApiNotFoundResponse)({ description: 'Lien réseau introuvable' }),
     (0, common_1.Get)(':id'),
@@ -83,7 +87,11 @@ __decorate([
 ], NetworkController.prototype, "create", null);
 __decorate([
     (0, swagger_1.ApiOperation)({ summary: "Mettre à jour le statut d'un lien réseau" }),
-    (0, swagger_1.ApiParam)({ name: 'id', description: 'Identifiant du lien réseau', format: 'uuid' }),
+    (0, swagger_1.ApiParam)({
+        name: 'id',
+        description: 'Identifiant du lien réseau',
+        format: 'uuid',
+    }),
     (0, swagger_1.ApiBody)({ type: update_network_link_status_dto_1.UpdateNetworkLinkStatusDto }),
     (0, swagger_1.ApiOkResponse)({ description: 'Statut mis à jour' }),
     (0, swagger_1.ApiNotFoundResponse)({ description: 'Lien réseau introuvable' }),
@@ -96,7 +104,11 @@ __decorate([
 ], NetworkController.prototype, "updateStatus", null);
 __decorate([
     (0, swagger_1.ApiOperation)({ summary: 'Activer un lien réseau' }),
-    (0, swagger_1.ApiParam)({ name: 'id', description: 'Identifiant du lien réseau', format: 'uuid' }),
+    (0, swagger_1.ApiParam)({
+        name: 'id',
+        description: 'Identifiant du lien réseau',
+        format: 'uuid',
+    }),
     (0, swagger_1.ApiOkResponse)({ description: 'Lien réseau activé' }),
     (0, swagger_1.ApiNotFoundResponse)({ description: 'Lien réseau introuvable' }),
     (0, common_1.Patch)(':id/activate'),
@@ -107,7 +119,11 @@ __decorate([
 ], NetworkController.prototype, "activate", null);
 __decorate([
     (0, swagger_1.ApiOperation)({ summary: 'Rejeter un lien réseau' }),
-    (0, swagger_1.ApiParam)({ name: 'id', description: 'Identifiant du lien réseau', format: 'uuid' }),
+    (0, swagger_1.ApiParam)({
+        name: 'id',
+        description: 'Identifiant du lien réseau',
+        format: 'uuid',
+    }),
     (0, swagger_1.ApiOkResponse)({ description: 'Lien réseau rejeté' }),
     (0, swagger_1.ApiNotFoundResponse)({ description: 'Lien réseau introuvable' }),
     (0, common_1.Patch)(':id/reject'),

@@ -31,6 +31,11 @@ const UPLOADS_DIR = (0, path_1.join)(process.cwd(), 'uploads');
 const ensureUploadsDirectoryExists = () => {
     (0, fs_1.mkdirSync)(UPLOADS_DIR, { recursive: true });
 };
+const ALLOWED_PUMP_PHOTO_MIME_TYPES = new Set([
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+]);
 const normalizeExtension = (mimetype, originalName) => {
     if (mimetype === 'image/jpeg') {
         return '.jpg';
@@ -81,6 +86,13 @@ __decorate([
     }),
     (0, roles_decorator_1.Roles)(user_role_enum_1.UserRole.CASHIER, user_role_enum_1.UserRole.STATION_MANAGER, user_role_enum_1.UserRole.YELY_ADMIN),
     (0, common_1.UseInterceptors)((0, platform_express_1.FileInterceptor)('file', {
+        fileFilter: (_req, file, cb) => {
+            if (!ALLOWED_PUMP_PHOTO_MIME_TYPES.has(file.mimetype)) {
+                cb(new common_1.BadRequestException('Only JPEG, PNG and WEBP images are allowed'), false);
+                return;
+            }
+            cb(null, true);
+        },
         storage: (0, multer_1.diskStorage)({
             destination: (_req, _file, cb) => {
                 ensureUploadsDirectoryExists();
@@ -94,9 +106,6 @@ __decorate([
     })),
     (0, common_1.Post)('pump-photo'),
     __param(0, (0, common_1.UploadedFile)(new common_2.ParseFilePipeBuilder()
-        .addFileTypeValidator({
-        fileType: /^(image\/jpeg|image\/png|image\/webp)$/,
-    })
         .addMaxSizeValidator({ maxSize: 5 * 1024 * 1024 })
         .build({
         fileIsRequired: true,

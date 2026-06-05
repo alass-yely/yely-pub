@@ -16,6 +16,7 @@ const user_role_enum_1 = require("../../../common/enums/user-role.enum");
 const typeorm_1 = require("typeorm");
 let User = class User extends base_entity_1.AppBaseEntity {
     phone;
+    email;
     pinHash;
     firstName;
     lastName;
@@ -37,6 +38,11 @@ __decorate([
     (0, typeorm_1.Column)({ type: 'varchar', length: 20 }),
     __metadata("design:type", String)
 ], User.prototype, "phone", void 0);
+__decorate([
+    (0, typeorm_1.Index)('uq_users_email', { unique: true }),
+    (0, typeorm_1.Column)({ type: 'varchar', length: 150, nullable: true }),
+    __metadata("design:type", Object)
+], User.prototype, "email", void 0);
 __decorate([
     (0, typeorm_1.Column)({ type: 'varchar', name: 'pin_hash' }),
     __metadata("design:type", String)

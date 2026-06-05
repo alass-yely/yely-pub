@@ -7,7 +7,12 @@ import { AuditLog } from '../audit-logs/entities/audit-log.entity';
 import { StationBrand } from '../station-brands/entities/station-brand.entity';
 import { Transaction } from '../transactions/entities/transaction.entity';
 import { UsersService } from '../users/users.service';
+import { AdminStationsQueryDto } from './dto/admin-stations-query.dto';
 import { CreateStationDto } from './dto/create-station.dto';
+import { CreateMyStationDto } from './dto/create-my-station.dto';
+import { MyStationsQueryDto } from './dto/my-stations-query.dto';
+import { UpdateMyStationDto } from './dto/update-my-station.dto';
+import { UpdateStationStatusDto } from './dto/update-station-status.dto';
 import { UpdateStationDto } from './dto/update-station.dto';
 import { Station } from './entities/station.entity';
 type StationBrandSummary = {
@@ -29,6 +34,7 @@ export type StationResponse = {
     id: string;
     name: string;
     stationCode: string;
+    ownerId: string;
     rccm: string | null;
     managerName: string | null;
     address: string | null;
@@ -86,6 +92,12 @@ export declare class StationsService {
     private readonly usersService;
     constructor(stationsRepository: Repository<Station>, stationBrandsRepository: Repository<StationBrand>, transactionsRepository: Repository<Transaction>, auditLogsRepository: Repository<AuditLog>, usersService: UsersService);
     findAll(query: ListQueryDto): Promise<PaginatedResponse<StationResponse>>;
+    createMyStation(ownerId: string, dto: CreateMyStationDto): Promise<StationResponse>;
+    findMyStations(ownerId: string, query: MyStationsQueryDto): Promise<PaginatedResponse<StationResponse>>;
+    findMyStationById(ownerId: string, stationId: string): Promise<StationResponse>;
+    updateMyStation(ownerId: string, stationId: string, dto: UpdateMyStationDto): Promise<StationResponse>;
+    findAllAdminStations(query: AdminStationsQueryDto): Promise<PaginatedResponse<StationResponse>>;
+    updateStationStatusByAdmin(stationId: string, dto: UpdateStationStatusDto): Promise<StationResponse>;
     findById(id: string): Promise<StationResponse>;
     create(dto: CreateStationDto): Promise<StationResponse>;
     update(id: string, dto: UpdateStationDto): Promise<StationResponse>;
@@ -95,6 +107,7 @@ export declare class StationsService {
     getTodayTransactions(stationId: string): Promise<StationDashboardTransactionResponse[]>;
     getTransactions(stationId: string): Promise<StationDashboardTransactionResponse[]>;
     private ensureUniqueStationCode;
+    private generateUniqueStationCode;
     private validateBrand;
     private validateOwner;
     private toResponse;

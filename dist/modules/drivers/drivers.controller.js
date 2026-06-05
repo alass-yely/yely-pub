@@ -26,6 +26,7 @@ const driver_qr_lookup_response_dto_1 = require("./dto/driver-qr-lookup-response
 const driver_qr_response_dto_1 = require("./dto/driver-qr-response.dto");
 const driver_transactions_query_dto_1 = require("./dto/driver-transactions-query.dto");
 const driver_affiliation_response_dto_1 = require("../network/dto/driver-affiliation-response.dto");
+const driver_referral_bonus_summary_response_dto_1 = require("../network/dto/driver-referral-bonus-summary-response.dto");
 let DriversController = class DriversController {
     driversService;
     constructor(driversService) {
@@ -51,6 +52,9 @@ let DriversController = class DriversController {
     }
     getMyReferralSummary(currentUser) {
         return this.driversService.getMyReferralSummary(currentUser);
+    }
+    getMyReferralBonusSummary(currentUser) {
+        return this.driversService.getMyReferralBonusSummary(currentUser);
     }
     resolveByQrToken(qrCodeToken) {
         return this.driversService.resolveByQrToken(qrCodeToken);
@@ -128,6 +132,20 @@ __decorate([
     __metadata("design:paramtypes", [Object]),
     __metadata("design:returntype", Promise)
 ], DriversController.prototype, "getMyReferralSummary", null);
+__decorate([
+    (0, swagger_1.ApiOperation)({
+        summary: 'Récupérer le résumé bonus referral du chauffeur connecté',
+    }),
+    (0, swagger_1.ApiOkResponse)({
+        description: 'Résumé bonus referral retourné',
+        type: driver_referral_bonus_summary_response_dto_1.DriverReferralBonusSummaryResponseDto,
+    }),
+    (0, common_1.Get)('me/referrals/bonus-summary'),
+    __param(0, (0, current_user_decorator_1.CurrentUser)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object]),
+    __metadata("design:returntype", Promise)
+], DriversController.prototype, "getMyReferralBonusSummary", null);
 __decorate([
     (0, swagger_1.ApiOperation)({ summary: 'Résoudre un chauffeur à partir de son token QR' }),
     (0, swagger_1.ApiParam)({

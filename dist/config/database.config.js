@@ -14,7 +14,9 @@ const organization_lead_entity_1 = require("../modules/organizations/entities/or
 const organization_staff_assignment_entity_1 = require("../modules/organizations/entities/organization-staff-assignment.entity");
 const organization_entity_1 = require("../modules/organizations/entities/organization.entity");
 const station_brand_entity_1 = require("../modules/station-brands/entities/station-brand.entity");
+const pump_entity_1 = require("../modules/stations/entities/pump.entity");
 const station_staff_assignment_entity_1 = require("../modules/stations/entities/station-staff-assignment.entity");
+const station_work_session_entity_1 = require("../modules/stations/entities/station-work-session.entity");
 const station_entity_1 = require("../modules/stations/entities/station.entity");
 const transaction_entity_1 = require("../modules/transactions/entities/transaction.entity");
 const user_entity_1 = require("../modules/users/entities/user.entity");
@@ -23,7 +25,9 @@ exports.DATABASE_ENTITIES = [
     organization_entity_1.Organization,
     station_brand_entity_1.StationBrand,
     station_entity_1.Station,
+    pump_entity_1.Pump,
     station_staff_assignment_entity_1.StationStaffAssignment,
+    station_work_session_entity_1.StationWorkSession,
     organization_staff_assignment_entity_1.OrganizationStaffAssignment,
     driver_organization_membership_entity_1.DriverOrganizationMembership,
     organization_lead_entity_1.OrganizationLead,

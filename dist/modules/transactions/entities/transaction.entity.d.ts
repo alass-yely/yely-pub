@@ -2,12 +2,16 @@ import { AppBaseEntity } from '../../../common/base/base.entity';
 import { FuelType } from '../../../common/enums/fuel-type.enum';
 import { TransactionStatus } from '../../../common/enums/transaction-status.enum';
 import { Organization } from '../../organizations/entities/organization.entity';
+import { Pump } from '../../stations/entities/pump.entity';
+import { StationWorkSession } from '../../stations/entities/station-work-session.entity';
 import { Station } from '../../stations/entities/station.entity';
 import { User } from '../../users/entities/user.entity';
 export declare class Transaction extends AppBaseEntity {
     reference: string;
     driverId: string;
     cashierId: string;
+    pumpId: string | null;
+    workSessionId: string | null;
     stationId: string;
     organizationId: string | null;
     fuelType: FuelType;
@@ -23,6 +27,8 @@ export declare class Transaction extends AppBaseEntity {
     flagReason: string | null;
     driver: User;
     cashier: User;
+    pump: Pump | null;
+    workSession: StationWorkSession | null;
     station: Station;
     organization: Organization | null;
 }

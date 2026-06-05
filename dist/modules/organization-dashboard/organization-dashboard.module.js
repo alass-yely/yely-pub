@@ -15,8 +15,10 @@ const driver_organization_membership_entity_1 = require("../organizations/entiti
 const organization_staff_assignment_entity_1 = require("../organizations/entities/organization-staff-assignment.entity");
 const organization_entity_1 = require("../organizations/entities/organization.entity");
 const transaction_entity_1 = require("../transactions/entities/transaction.entity");
+const user_entity_1 = require("../users/entities/user.entity");
 const organization_dashboard_controller_1 = require("./organization-dashboard.controller");
 const organization_dashboard_service_1 = require("./organization-dashboard.service");
+const organizations_me_controller_1 = require("./organizations-me.controller");
 let OrganizationDashboardModule = class OrganizationDashboardModule {
 };
 exports.OrganizationDashboardModule = OrganizationDashboardModule;
@@ -25,12 +27,13 @@ exports.OrganizationDashboardModule = OrganizationDashboardModule = __decorate([
         imports: [
             typeorm_1.TypeOrmModule.forFeature([
                 organization_entity_1.Organization,
+                user_entity_1.User,
                 driver_organization_membership_entity_1.DriverOrganizationMembership,
                 organization_staff_assignment_entity_1.OrganizationStaffAssignment,
                 transaction_entity_1.Transaction,
             ]),
         ],
-        controllers: [organization_dashboard_controller_1.OrganizationDashboardController],
+        controllers: [organization_dashboard_controller_1.OrganizationDashboardController, organizations_me_controller_1.OrganizationsMeController],
         providers: [organization_dashboard_service_1.OrganizationDashboardService, account_active_guard_1.AccountActiveGuard, roles_guard_1.RolesGuard],
     })
 ], OrganizationDashboardModule);

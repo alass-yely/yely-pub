@@ -14,18 +14,23 @@ import { NetworkLinkStatus } from '../../common/enums/network-link-status.enum';
 import { NetworkLinkType } from '../../common/enums/network-link-type.enum';
 import { UserRole } from '../../common/enums/user-role.enum';
 import type { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
+import { normalizePhoneNumber } from '../../common/utils/phone.util';
+import { normalizeStationCode } from '../../common/utils/station-code.util';
 import { AuthConfig } from '../../config/auth.config';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { NetworkLink } from '../network/entities/network-link.entity';
 import { Organization } from '../organizations/entities/organization.entity';
+import { StationStaffAssignment } from '../stations/entities/station-staff-assignment.entity';
+import { Station } from '../stations/entities/station.entity';
 import { User } from '../users/entities/user.entity';
 import { UsersService } from '../users/users.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDriverDto } from './dto/register-driver.dto';
 import { RegisterOrganizationOwnerDto } from './dto/register-organization-owner.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
+import { StationCashierLoginDto } from './dto/station-cashier-login.dto';
 import type { StringValue } from 'ms';
 import { DataSource, In, Repository } from 'typeorm';
 
@@ -47,6 +52,16 @@ type AuthTokens = {
 
 type LoginResponse = AuthTokens & {
   user: AuthUserResponse;
+};
+
+type StationCashierLoginResponse = AuthTokens & {
+  user: Pick<AuthUserResponse, 'id' | 'firstName' | 'lastName' | 'phone' | 'role' | 'status'>;
+  station: {
+    id: string;
+    name: string;
+    stationCode: string;
+  };
+  mustSelectPump: true;
 };
 
 type AuthOrganizationResponse = {
@@ -91,6 +106,70 @@ export class AuthService {
     return {
       ...tokens,
       user: this.toAuthUserResponse(user),
+    };
+  }
+
+  async loginStationCashier(
+    dto: StationCashierLoginDto,
+  ): Promise<StationCashierLoginResponse> {
+    const invalidCredentialsMessage = 'Invalid station code, phone or PIN';
+    const normalizedStationCode = normalizeStationCode(dto.stationCode);
+    const normalizedPhone = normalizePhoneNumber(dto.phone);
+
+    const station = await this.dataSource.getRepository(Station).findOne({
+      where: { stationCode: normalizedStationCode },
+    });
+    if (!station || station.status !== AccountStatus.ACTIVE) {
+      throw new UnauthorizedException(invalidCredentialsMessage);
+    }
+
+    const user = await this.usersService.findByPhone(normalizedPhone);
+    if (!user || user.role !== UserRole.CASHIER) {
+      throw new UnauthorizedException(invalidCredentialsMessage);
+    }
+
+    if (user.status !== AccountStatus.ACTIVE) {
+      throw new UnauthorizedException(invalidCredentialsMessage);
+    }
+
+    const activeAssignment = await this.dataSource
+      .getRepository(StationStaffAssignment)
+      .findOne({
+        where: {
+          stationId: station.id,
+          userId: user.id,
+          isActive: true,
+        },
+      });
+    if (!activeAssignment) {
+      throw new UnauthorizedException(invalidCredentialsMessage);
+    }
+
+    const isPinValid = await argon2.verify(user.pinHash, dto.pin);
+    if (!isPinValid) {
+      throw new UnauthorizedException(invalidCredentialsMessage);
+    }
+
+    const tokens = await this.generateTokens(user);
+    await this.usersService.updateLastLoginAt(user.id);
+    // TODO(prod): emit audit log once audit policy is finalized.
+
+    return {
+      ...tokens,
+      user: {
+        id: user.id,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        phone: user.phone,
+        role: user.role,
+        status: user.status,
+      },
+      station: {
+        id: station.id,
+        name: station.name,
+        stationCode: station.stationCode,
+      },
+      mustSelectPump: true,
     };
   }
 

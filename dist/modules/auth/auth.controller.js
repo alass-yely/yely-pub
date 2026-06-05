@@ -19,10 +19,13 @@ const current_user_decorator_1 = require("../../common/decorators/current-user.d
 const account_active_guard_1 = require("../../common/guards/account-active.guard");
 const jwt_auth_guard_1 = require("../../common/guards/jwt-auth.guard");
 const login_dto_1 = require("./dto/login.dto");
+const auth_register_organization_owner_response_dto_1 = require("./dto/auth-register-organization-owner-response.dto");
 const auth_login_response_dto_1 = require("./dto/auth-login-response.dto");
 const auth_tokens_response_dto_1 = require("./dto/auth-tokens-response.dto");
 const register_driver_dto_1 = require("./dto/register-driver.dto");
+const register_organization_owner_dto_1 = require("./dto/register-organization-owner.dto");
 const refresh_token_dto_1 = require("./dto/refresh-token.dto");
+const station_cashier_login_dto_1 = require("./dto/station-cashier-login.dto");
 const auth_service_1 = require("./auth.service");
 let AuthController = class AuthController {
     authService;
@@ -32,8 +35,14 @@ let AuthController = class AuthController {
     login(loginDto) {
         return this.authService.login(loginDto);
     }
+    stationCashierLogin(dto) {
+        return this.authService.loginStationCashier(dto);
+    }
     registerDriver(registerDto) {
         return this.authService.registerDriver(registerDto);
+    }
+    registerOrganizationOwner(registerDto) {
+        return this.authService.registerOrganizationOwner(registerDto);
     }
     refresh(refreshTokenDto) {
         return this.authService.refreshToken(refreshTokenDto);
@@ -58,6 +67,19 @@ __decorate([
     __metadata("design:returntype", void 0)
 ], AuthController.prototype, "login", null);
 __decorate([
+    (0, swagger_1.ApiOperation)({
+        summary: 'Connexion pompiste CASHIER via stationCode + phone + PIN',
+    }),
+    (0, swagger_1.ApiBody)({ type: station_cashier_login_dto_1.StationCashierLoginDto }),
+    (0, swagger_1.ApiOkResponse)({ description: 'Connexion pompiste réussie' }),
+    (0, swagger_1.ApiUnauthorizedResponse)({ description: 'Invalid station code, phone or PIN' }),
+    (0, common_1.Post)('station/cashier/login'),
+    __param(0, (0, common_1.Body)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [station_cashier_login_dto_1.StationCashierLoginDto]),
+    __metadata("design:returntype", void 0)
+], AuthController.prototype, "stationCashierLogin", null);
+__decorate([
     (0, swagger_1.ApiOperation)({ summary: "Inscription autonome d'un chauffeur DRIVER" }),
     (0, swagger_1.ApiBody)({ type: register_driver_dto_1.RegisterDriverDto }),
     (0, swagger_1.ApiOkResponse)({
@@ -70,6 +92,25 @@ __decorate([
     __metadata("design:paramtypes", [register_driver_dto_1.RegisterDriverDto]),
     __metadata("design:returntype", void 0)
 ], AuthController.prototype, "registerDriver", null);
+__decorate([
+    (0, swagger_1.ApiOperation)({
+        summary: "Inscription autonome d'un propriétaire d'organisation ORG_OWNER",
+    }),
+    (0, swagger_1.ApiBody)({ type: register_organization_owner_dto_1.RegisterOrganizationOwnerDto }),
+    (0, swagger_1.ApiOkResponse)({
+        description: 'Inscription ORG_OWNER réussie',
+        type: auth_register_organization_owner_response_dto_1.AuthRegisterOrganizationOwnerResponseDto,
+    }),
+    (0, swagger_1.ApiConflictResponse)({
+        description: 'Téléphone ou RCCM déjà utilisé',
+    }),
+    (0, swagger_1.ApiBadRequestResponse)({ description: "Données d'inscription invalides" }),
+    (0, common_1.Post)('organizations/register'),
+    __param(0, (0, common_1.Body)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [register_organization_owner_dto_1.RegisterOrganizationOwnerDto]),
+    __metadata("design:returntype", void 0)
+], AuthController.prototype, "registerOrganizationOwner", null);
 __decorate([
     (0, swagger_1.ApiOperation)({ summary: "Rafraîchir les jetons d'authentification" }),
     (0, swagger_1.ApiBody)({ type: refresh_token_dto_1.RefreshTokenDto }),

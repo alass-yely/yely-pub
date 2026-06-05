@@ -19,23 +19,30 @@ const typeorm_2 = require("typeorm");
 const account_status_enum_1 = require("../../common/enums/account-status.enum");
 const network_link_status_enum_1 = require("../../common/enums/network-link-status.enum");
 const network_link_type_enum_1 = require("../../common/enums/network-link-type.enum");
+const referral_bonus_status_enum_1 = require("../../common/enums/referral-bonus-status.enum");
+const transaction_status_enum_1 = require("../../common/enums/transaction-status.enum");
 const user_role_enum_1 = require("../../common/enums/user-role.enum");
 const pagination_util_1 = require("../../common/utils/pagination.util");
 const driver_organization_membership_entity_1 = require("../organizations/entities/driver-organization-membership.entity");
 const organization_entity_1 = require("../organizations/entities/organization.entity");
+const transaction_entity_1 = require("../transactions/entities/transaction.entity");
 const user_entity_1 = require("../users/entities/user.entity");
 const network_link_entity_1 = require("./entities/network-link.entity");
+const REFERRAL_BONUS_AMOUNT = 500;
+const REFERRAL_BONUS_MIN_CONFIRMED_TRANSACTIONS = 3;
 let NetworkService = class NetworkService {
     networkLinksRepository;
     usersRepository;
     organizationsRepository;
     membershipsRepository;
+    transactionsRepository;
     dataSource;
-    constructor(networkLinksRepository, usersRepository, organizationsRepository, membershipsRepository, dataSource) {
+    constructor(networkLinksRepository, usersRepository, organizationsRepository, membershipsRepository, transactionsRepository, dataSource) {
         this.networkLinksRepository = networkLinksRepository;
         this.usersRepository = usersRepository;
         this.organizationsRepository = organizationsRepository;
         this.membershipsRepository = membershipsRepository;
+        this.transactionsRepository = transactionsRepository;
         this.dataSource = dataSource;
     }
     async findAll(filters) {
@@ -172,6 +179,86 @@ let NetworkService = class NetworkService {
             shareLink,
             invitationCount: referredDrivers.length,
             referredDrivers,
+        };
+    }
+    async getReferralBonusSummaryForDriver(driverId) {
+        const driver = await this.usersRepository.findOne({
+            where: { id: driverId },
+        });
+        if (!driver || driver.role !== user_role_enum_1.UserRole.DRIVER) {
+            throw new common_1.NotFoundException('Driver not found');
+        }
+        const activeReferralLinks = await this.networkLinksRepository
+            .createQueryBuilder('networkLink')
+            .leftJoinAndSelect('networkLink.targetDriver', 'targetDriver')
+            .where('networkLink.type = :type', { type: network_link_type_enum_1.NetworkLinkType.REFERRAL })
+            .andWhere('networkLink.sourceUserId = :sourceUserId', {
+            sourceUserId: driver.id,
+        })
+            .andWhere('networkLink.status = :status', {
+            status: network_link_status_enum_1.NetworkLinkStatus.ACTIVE,
+        })
+            .orderBy('networkLink.createdAt', 'DESC')
+            .getMany();
+        const uniqueReferralsByDriverId = new Map();
+        for (const link of activeReferralLinks) {
+            if (!uniqueReferralsByDriverId.has(link.targetDriverId)) {
+                uniqueReferralsByDriverId.set(link.targetDriverId, link);
+            }
+        }
+        const referralDriverIds = [...uniqueReferralsByDriverId.keys()];
+        if (referralDriverIds.length === 0) {
+            return {
+                totalReferralsCount: 0,
+                pendingReferralsCount: 0,
+                eligibleReferralsCount: 0,
+                pendingBonusAmount: 0,
+                availableBonusAmount: 0,
+                referrals: [],
+            };
+        }
+        const confirmedCountsRaw = await this.transactionsRepository
+            .createQueryBuilder('transaction')
+            .select('transaction.driverId', 'driverId')
+            .addSelect('COUNT(transaction.id)', 'confirmedCount')
+            .where('transaction.driverId IN (:...driverIds)', {
+            driverIds: referralDriverIds,
+        })
+            .andWhere('transaction.status = :status', {
+            status: transaction_status_enum_1.TransactionStatus.CONFIRMED,
+        })
+            .groupBy('transaction.driverId')
+            .getRawMany();
+        const confirmedCountByDriverId = new Map();
+        for (const row of confirmedCountsRaw) {
+            confirmedCountByDriverId.set(row.driverId, Number(row.confirmedCount));
+        }
+        const referrals = [];
+        for (const link of uniqueReferralsByDriverId.values()) {
+            const confirmedTransactionsCount = confirmedCountByDriverId.get(link.targetDriverId) ?? 0;
+            const isEligible = confirmedTransactionsCount >=
+                REFERRAL_BONUS_MIN_CONFIRMED_TRANSACTIONS;
+            referrals.push({
+                driverId: link.targetDriver.id,
+                firstName: link.targetDriver.firstName,
+                lastName: link.targetDriver.lastName,
+                phone: link.targetDriver.phone,
+                confirmedTransactionsCount,
+                bonusStatus: isEligible
+                    ? referral_bonus_status_enum_1.ReferralBonusStatus.AVAILABLE
+                    : referral_bonus_status_enum_1.ReferralBonusStatus.PENDING,
+                bonusAmount: REFERRAL_BONUS_AMOUNT,
+            });
+        }
+        const eligibleReferralsCount = referrals.filter((referral) => referral.bonusStatus === referral_bonus_status_enum_1.ReferralBonusStatus.AVAILABLE).length;
+        const pendingReferralsCount = referrals.length - eligibleReferralsCount;
+        return {
+            totalReferralsCount: referrals.length,
+            pendingReferralsCount,
+            eligibleReferralsCount,
+            pendingBonusAmount: pendingReferralsCount * REFERRAL_BONUS_AMOUNT,
+            availableBonusAmount: eligibleReferralsCount * REFERRAL_BONUS_AMOUNT,
+            referrals,
         };
     }
     async create(dto) {
@@ -565,7 +652,9 @@ exports.NetworkService = NetworkService = __decorate([
     __param(1, (0, typeorm_1.InjectRepository)(user_entity_1.User)),
     __param(2, (0, typeorm_1.InjectRepository)(organization_entity_1.Organization)),
     __param(3, (0, typeorm_1.InjectRepository)(driver_organization_membership_entity_1.DriverOrganizationMembership)),
+    __param(4, (0, typeorm_1.InjectRepository)(transaction_entity_1.Transaction)),
     __metadata("design:paramtypes", [typeorm_2.Repository,
+        typeorm_2.Repository,
         typeorm_2.Repository,
         typeorm_2.Repository,
         typeorm_2.Repository,

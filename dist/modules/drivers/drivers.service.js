@@ -111,6 +111,11 @@ let DriversService = class DriversService {
         await this.getActiveDriverByIdOrThrow(currentUser.id);
         return this.networkService.getDriverReferralSummary(currentUser.id);
     }
+    async getMyReferralBonusSummary(currentUser) {
+        this.ensureDriver(currentUser);
+        await this.getActiveDriverByIdOrThrow(currentUser.id);
+        return this.networkService.getReferralBonusSummaryForDriver(currentUser.id);
+    }
     ensureDriver(currentUser) {
         if (currentUser.role !== user_role_enum_1.UserRole.DRIVER) {
             throw new common_1.ForbiddenException('Only DRIVER role can access this resource');

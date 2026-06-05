@@ -22,9 +22,14 @@ export class CreateTransactionDto {
   @IsNotEmpty()
   driverQrCodeToken?: string;
 
-  @ApiProperty({ format: 'uuid' })
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'Required for non-CASHIER operators. Ignored for CASHIER and derived from open work session.',
+  })
+  @IsOptional()
   @IsUUID()
-  stationId: string;
+  stationId?: string;
 
   @ApiProperty({ example: 40.5 })
   @IsNumber()

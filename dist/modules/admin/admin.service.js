@@ -1,10 +1,43 @@
 "use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
 var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
     var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
     if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
     else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
     return c > 3 && r && Object.defineProperty(target, key, r), r;
 };
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
@@ -13,12 +46,16 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AdminService = void 0;
+const argon2 = __importStar(require("argon2"));
 const common_1 = require("@nestjs/common");
 const typeorm_1 = require("@nestjs/typeorm");
 const typeorm_2 = require("typeorm");
 const account_status_enum_1 = require("../../common/enums/account-status.enum");
 const transaction_status_enum_1 = require("../../common/enums/transaction-status.enum");
 const user_role_enum_1 = require("../../common/enums/user-role.enum");
+const phone_util_1 = require("../../common/utils/phone.util");
+const pagination_util_1 = require("../../common/utils/pagination.util");
+const driver_organization_membership_entity_1 = require("../organizations/entities/driver-organization-membership.entity");
 const organization_entity_1 = require("../organizations/entities/organization.entity");
 const station_brand_entity_1 = require("../station-brands/entities/station-brand.entity");
 const station_entity_1 = require("../stations/entities/station.entity");
@@ -30,12 +67,14 @@ let AdminService = class AdminService {
     stationsRepository;
     stationBrandsRepository;
     organizationsRepository;
-    constructor(usersRepository, transactionsRepository, stationsRepository, stationBrandsRepository, organizationsRepository) {
+    driverMembershipsRepository;
+    constructor(usersRepository, transactionsRepository, stationsRepository, stationBrandsRepository, organizationsRepository, driverMembershipsRepository) {
         this.usersRepository = usersRepository;
         this.transactionsRepository = transactionsRepository;
         this.stationsRepository = stationsRepository;
         this.stationBrandsRepository = stationBrandsRepository;
         this.organizationsRepository = organizationsRepository;
+        this.driverMembershipsRepository = driverMembershipsRepository;
     }
     async getDashboard() {
         const [users, transactions, stations, organizations] = await Promise.all([
@@ -97,6 +136,81 @@ let AdminService = class AdminService {
             newDriversToday,
             newUsersToday,
         };
+    }
+    async findAllUsers(query) {
+        const organizationId = query.organizationId?.trim();
+        const organizationName = query.organizationName?.trim();
+        const hasOrganizationFilter = Boolean(organizationId || organizationName);
+        if (hasOrganizationFilter && query.role && query.role !== user_role_enum_1.UserRole.DRIVER) {
+            throw new common_1.BadRequestException('organization filter is only supported for DRIVER users');
+        }
+        const effectiveRole = hasOrganizationFilter ? user_role_enum_1.UserRole.DRIVER : query.role;
+        const qb = this.usersRepository
+            .createQueryBuilder('user')
+            .select('user.id', 'user_id')
+            .addSelect('user.firstName', 'user_firstName')
+            .addSelect('user.lastName', 'user_lastName')
+            .addSelect('user.phone', 'user_phone')
+            .addSelect('user.role', 'user_role')
+            .addSelect('user.status', 'user_status')
+            .addSelect('user.createdAt', 'user_createdAt');
+        if (hasOrganizationFilter) {
+            const membershipsSubQb = this.driverMembershipsRepository
+                .createQueryBuilder('membership')
+                .distinctOn(['membership.driverId'])
+                .innerJoin(organization_entity_1.Organization, 'filtered_organization', 'filtered_organization.id = membership.organizationId')
+                .select('membership.driverId', 'driverId')
+                .addSelect('membership.organizationId', 'organizationId')
+                .addSelect('filtered_organization.name', 'organizationName')
+                .addSelect('membership.createdAt', 'affiliatedAt')
+                .where('membership.isActive = :isActive', { isActive: true })
+                .orderBy('membership.driverId', 'ASC')
+                .addOrderBy('membership.createdAt', 'DESC');
+            if (organizationId) {
+                membershipsSubQb.andWhere('membership.organizationId = :organizationId', {
+                    organizationId,
+                });
+            }
+            else if (organizationName) {
+                membershipsSubQb.andWhere('filtered_organization.name ILIKE :organizationName', {
+                    organizationName: `%${organizationName}%`,
+                });
+            }
+            qb.innerJoin(`(${membershipsSubQb.getQuery()})`, 'driver_membership', 'driver_membership."driverId" = user.id')
+                .setParameters(membershipsSubQb.getParameters())
+                .addSelect('driver_membership."affiliatedAt"', 'affiliatedAt')
+                .addSelect('driver_membership."organizationId"', 'organization_id')
+                .addSelect('driver_membership."organizationName"', 'organization_name')
+                .orderBy('driver_membership."affiliatedAt"', 'DESC')
+                .addOrderBy('user.createdAt', 'DESC');
+        }
+        else {
+            qb.addSelect('NULL', 'affiliatedAt')
+                .addSelect('NULL', 'organization_id')
+                .addSelect('NULL', 'organization_name')
+                .orderBy('user.createdAt', 'DESC');
+        }
+        if (effectiveRole) {
+            qb.andWhere('user.role = :role', { role: effectiveRole });
+        }
+        if (query.status) {
+            qb.andWhere('user.status = :status', { status: query.status });
+        }
+        if (query.search?.trim()) {
+            const search = `%${query.search.trim()}%`;
+            qb.andWhere('(user.firstName ILIKE :search OR user.lastName ILIKE :search OR user.phone ILIKE :search)', { search });
+        }
+        const countQb = qb.clone();
+        qb.skip((query.page - 1) * query.limit).take(query.limit);
+        countQb.select('COUNT(DISTINCT user.id)', 'totalItems');
+        countQb.orderBy();
+        const [rows, countRaw] = await Promise.all([
+            qb.getRawMany(),
+            countQb.getRawOne(),
+        ]);
+        const totalItems = Number.parseInt(countRaw?.totalItems ?? '0', 10);
+        const data = rows.map((row) => this.toAdminListUserResponse(row));
+        return (0, pagination_util_1.toPaginatedResponse)(data, query.page, query.limit, totalItems);
     }
     async getTransactionsSummary() {
         const { startOfDay, endOfDay } = this.getTodayRange();
@@ -200,6 +314,30 @@ let AdminService = class AdminService {
             rejectedOrganizations: statusCounts[account_status_enum_1.AccountStatus.REJECTED],
         };
     }
+    async createStationOwner(dto) {
+        const normalizedPhone = (0, phone_util_1.normalizePhoneNumber)(dto.phone);
+        const existingUser = await this.usersRepository.findOne({
+            where: { phone: normalizedPhone },
+        });
+        if (existingUser) {
+            throw new common_1.ConflictException('Phone already exists');
+        }
+        const pinHash = await argon2.hash(dto.pin);
+        const user = this.usersRepository.create({
+            firstName: dto.firstName.trim(),
+            lastName: dto.lastName.trim(),
+            phone: normalizedPhone,
+            pinHash,
+            role: user_role_enum_1.UserRole.STATION_OWNER,
+            status: account_status_enum_1.AccountStatus.ACTIVE,
+            isPhoneVerified: true,
+            qrCodeToken: null,
+            referralCode: null,
+            isTestAccount: false,
+        });
+        const savedUser = await this.usersRepository.save(user);
+        return this.toAdminStationOwnerResponse(savedUser);
+    }
     getTodayRange() {
         const now = new Date();
         const startOfDay = new Date(now);
@@ -244,6 +382,38 @@ let AdminService = class AdminService {
     toDecimal(value) {
         return value ?? '0';
     }
+    toAdminListUserResponse(row) {
+        const response = {
+            id: row.user_id,
+            firstName: row.user_firstName,
+            lastName: row.user_lastName,
+            phone: row.user_phone,
+            role: row.user_role,
+            status: row.user_status,
+            createdAt: new Date(row.user_createdAt),
+        };
+        if (row.affiliatedAt) {
+            response.affiliatedAt = new Date(row.affiliatedAt);
+        }
+        if (row.organization_id && row.organization_name) {
+            response.organization = {
+                id: row.organization_id,
+                name: row.organization_name,
+            };
+        }
+        return response;
+    }
+    toAdminStationOwnerResponse(user) {
+        return {
+            id: user.id,
+            firstName: user.firstName,
+            lastName: user.lastName,
+            phone: user.phone,
+            role: user.role,
+            status: user.status,
+            createdAt: user.createdAt,
+        };
+    }
 };
 exports.AdminService = AdminService;
 exports.AdminService = AdminService = __decorate([
@@ -253,7 +423,9 @@ exports.AdminService = AdminService = __decorate([
     __param(2, (0, typeorm_1.InjectRepository)(station_entity_1.Station)),
     __param(3, (0, typeorm_1.InjectRepository)(station_brand_entity_1.StationBrand)),
     __param(4, (0, typeorm_1.InjectRepository)(organization_entity_1.Organization)),
+    __param(5, (0, typeorm_1.InjectRepository)(driver_organization_membership_entity_1.DriverOrganizationMembership)),
     __metadata("design:paramtypes", [typeorm_2.Repository,
+        typeorm_2.Repository,
         typeorm_2.Repository,
         typeorm_2.Repository,
         typeorm_2.Repository,

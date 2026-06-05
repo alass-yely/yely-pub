@@ -26,6 +26,7 @@ import { DriverQrLookupResponseDto } from './dto/driver-qr-lookup-response.dto';
 import { DriverQrResponseDto } from './dto/driver-qr-response.dto';
 import { DriverTransactionsQueryDto } from './dto/driver-transactions-query.dto';
 import { DriverAffiliationResponseDto } from '../network/dto/driver-affiliation-response.dto';
+import { DriverReferralBonusSummaryResponseDto } from '../network/dto/driver-referral-bonus-summary-response.dto';
 
 @ApiTags('Drivers')
 @ApiBearerAuth()
@@ -105,6 +106,20 @@ export class DriversController {
     @CurrentUserDecorator() currentUser: CurrentUser,
   ): Promise<DriverReferralSummaryResponse> {
     return this.driversService.getMyReferralSummary(currentUser);
+  }
+
+  @ApiOperation({
+    summary: 'Récupérer le résumé bonus referral du chauffeur connecté',
+  })
+  @ApiOkResponse({
+    description: 'Résumé bonus referral retourné',
+    type: DriverReferralBonusSummaryResponseDto,
+  })
+  @Get('me/referrals/bonus-summary')
+  getMyReferralBonusSummary(
+    @CurrentUserDecorator() currentUser: CurrentUser,
+  ): Promise<DriverReferralBonusSummaryResponseDto> {
+    return this.driversService.getMyReferralBonusSummary(currentUser);
   }
 
   @ApiOperation({ summary: 'Résoudre un chauffeur à partir de son token QR' })

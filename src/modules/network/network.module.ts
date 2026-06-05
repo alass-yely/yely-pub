@@ -4,6 +4,7 @@ import { AccountActiveGuard } from '../../common/guards/account-active.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { DriverOrganizationMembership } from '../organizations/entities/driver-organization-membership.entity';
 import { Organization } from '../organizations/entities/organization.entity';
+import { Transaction } from '../transactions/entities/transaction.entity';
 import { User } from '../users/entities/user.entity';
 import { NetworkAffiliationsController } from './network-affiliations.controller';
 import { NetworkController } from './network.controller';
@@ -18,6 +19,7 @@ import { NetworkLink } from './entities/network-link.entity';
       User,
       Organization,
       DriverOrganizationMembership,
+      Transaction,
     ]),
   ],
   controllers: [

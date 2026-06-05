@@ -11,6 +11,7 @@ const common_1 = require("@nestjs/common");
 const typeorm_1 = require("@nestjs/typeorm");
 const account_active_guard_1 = require("../../common/guards/account-active.guard");
 const roles_guard_1 = require("../../common/guards/roles.guard");
+const driver_organization_membership_entity_1 = require("../organizations/entities/driver-organization-membership.entity");
 const organization_entity_1 = require("../organizations/entities/organization.entity");
 const station_brand_entity_1 = require("../station-brands/entities/station-brand.entity");
 const station_entity_1 = require("../stations/entities/station.entity");
@@ -30,6 +31,7 @@ exports.AdminModule = AdminModule = __decorate([
                 station_entity_1.Station,
                 station_brand_entity_1.StationBrand,
                 organization_entity_1.Organization,
+                driver_organization_membership_entity_1.DriverOrganizationMembership,
             ]),
         ],
         controllers: [admin_controller_1.AdminController],

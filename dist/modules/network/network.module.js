@@ -13,6 +13,7 @@ const account_active_guard_1 = require("../../common/guards/account-active.guard
 const roles_guard_1 = require("../../common/guards/roles.guard");
 const driver_organization_membership_entity_1 = require("../organizations/entities/driver-organization-membership.entity");
 const organization_entity_1 = require("../organizations/entities/organization.entity");
+const transaction_entity_1 = require("../transactions/entities/transaction.entity");
 const user_entity_1 = require("../users/entities/user.entity");
 const network_affiliations_controller_1 = require("./network-affiliations.controller");
 const network_controller_1 = require("./network.controller");
@@ -30,6 +31,7 @@ exports.NetworkModule = NetworkModule = __decorate([
                 user_entity_1.User,
                 organization_entity_1.Organization,
                 driver_organization_membership_entity_1.DriverOrganizationMembership,
+                transaction_entity_1.Transaction,
             ]),
         ],
         controllers: [

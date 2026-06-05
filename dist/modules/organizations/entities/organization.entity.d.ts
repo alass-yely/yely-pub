@@ -5,7 +5,9 @@ import { User } from '../../users/entities/user.entity';
 export declare class Organization extends AppBaseEntity {
     name: string;
     affiliationCode: string;
-    rccm: string | null;
+    rccm: string;
+    email: string;
+    vehicleCount: number | null;
     legalRepresentativeName: string | null;
     status: AccountStatus;
     kycStatus: KycStatus;

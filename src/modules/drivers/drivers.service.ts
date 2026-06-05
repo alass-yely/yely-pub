@@ -18,6 +18,7 @@ import {
 import {
   DriverReferralSummaryResponse,
   DriverAffiliationResponse,
+  DriverReferralBonusSummaryResponse,
   NetworkService,
 } from '../network/network.service';
 import { Transaction } from '../transactions/entities/transaction.entity';
@@ -207,6 +208,15 @@ export class DriversService {
     await this.getActiveDriverByIdOrThrow(currentUser.id);
 
     return this.networkService.getDriverReferralSummary(currentUser.id);
+  }
+
+  async getMyReferralBonusSummary(
+    currentUser: CurrentUser,
+  ): Promise<DriverReferralBonusSummaryResponse> {
+    this.ensureDriver(currentUser);
+    await this.getActiveDriverByIdOrThrow(currentUser.id);
+
+    return this.networkService.getReferralBonusSummaryForDriver(currentUser.id);
   }
 
   private ensureDriver(currentUser: CurrentUser): void {

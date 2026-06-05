@@ -19,6 +19,8 @@ let Organization = class Organization extends base_entity_1.AppBaseEntity {
     name;
     affiliationCode;
     rccm;
+    email;
+    vehicleCount;
     legalRepresentativeName;
     status;
     kycStatus;
@@ -36,9 +38,19 @@ __decorate([
     __metadata("design:type", String)
 ], Organization.prototype, "affiliationCode", void 0);
 __decorate([
-    (0, typeorm_1.Column)({ type: 'varchar', length: 80, nullable: true }),
-    __metadata("design:type", Object)
+    (0, typeorm_1.Index)('uq_organizations_rccm', { unique: true }),
+    (0, typeorm_1.Column)({ type: 'varchar', length: 80 }),
+    __metadata("design:type", String)
 ], Organization.prototype, "rccm", void 0);
+__decorate([
+    (0, typeorm_1.Index)('uq_organizations_email', { unique: true }),
+    (0, typeorm_1.Column)({ type: 'varchar', length: 150 }),
+    __metadata("design:type", String)
+], Organization.prototype, "email", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: 'integer', name: 'vehicle_count', nullable: true }),
+    __metadata("design:type", Object)
+], Organization.prototype, "vehicleCount", void 0);
 __decorate([
     (0, typeorm_1.Column)({
         type: 'varchar',

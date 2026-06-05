@@ -58,6 +58,102 @@ let StationsService = class StationsService {
         const data = stations.map((station) => this.toResponse(station));
         return (0, pagination_util_1.toPaginatedResponse)(data, query.page, query.limit, totalItems);
     }
+    async createMyStation(ownerId, dto) {
+        await this.validateBrand(dto.brandId);
+        const station = this.stationsRepository.create({
+            name: dto.name,
+            stationCode: await this.generateUniqueStationCode(),
+            brandId: dto.brandId,
+            ownerId,
+            address: dto.address?.trim() || null,
+            status: account_status_enum_1.AccountStatus.ACTIVE,
+        });
+        const savedStation = await this.stationsRepository.save(station);
+        await this.logAudit(audit_action_enum_1.AuditAction.STATION_CREATED, ownerId, 'STATION', savedStation.id, {
+            ownerId: savedStation.ownerId,
+            brandId: savedStation.brandId,
+            stationCode: savedStation.stationCode,
+        });
+        return this.findById(savedStation.id);
+    }
+    async findMyStations(ownerId, query) {
+        const qb = this.stationsRepository
+            .createQueryBuilder('station')
+            .leftJoinAndSelect('station.brand', 'brand')
+            .leftJoinAndSelect('station.owner', 'owner')
+            .where('station.ownerId = :ownerId', { ownerId })
+            .orderBy('station.createdAt', 'DESC')
+            .skip((query.page - 1) * query.limit)
+            .take(query.limit);
+        const [stations, totalItems] = await qb.getManyAndCount();
+        const data = stations.map((station) => this.toResponse(station));
+        return (0, pagination_util_1.toPaginatedResponse)(data, query.page, query.limit, totalItems);
+    }
+    async findMyStationById(ownerId, stationId) {
+        const station = await this.stationsRepository.findOne({
+            where: { id: stationId, ownerId },
+            relations: { brand: true, owner: true },
+        });
+        if (!station) {
+            throw new common_1.NotFoundException('Station not found');
+        }
+        return this.toResponse(station);
+    }
+    async updateMyStation(ownerId, stationId, dto) {
+        const station = await this.stationsRepository.findOne({
+            where: { id: stationId, ownerId },
+        });
+        if (!station) {
+            throw new common_1.NotFoundException('Station not found');
+        }
+        if (dto.brandId && dto.brandId !== station.brandId) {
+            await this.validateBrand(dto.brandId);
+            station.brandId = dto.brandId;
+        }
+        if (dto.name !== undefined) {
+            station.name = dto.name;
+        }
+        if (dto.address !== undefined) {
+            station.address = dto.address || null;
+        }
+        const savedStation = await this.stationsRepository.save(station);
+        return this.findMyStationById(ownerId, savedStation.id);
+    }
+    async findAllAdminStations(query) {
+        const qb = this.stationsRepository
+            .createQueryBuilder('station')
+            .leftJoinAndSelect('station.brand', 'brand')
+            .leftJoinAndSelect('station.owner', 'owner')
+            .orderBy('station.createdAt', 'DESC');
+        if (query.status) {
+            qb.andWhere('station.status = :status', { status: query.status });
+        }
+        if (query.brandId) {
+            qb.andWhere('station.brandId = :brandId', { brandId: query.brandId });
+        }
+        if (query.ownerId) {
+            qb.andWhere('station.ownerId = :ownerId', { ownerId: query.ownerId });
+        }
+        if (query.search?.trim()) {
+            const search = `%${query.search.trim()}%`;
+            qb.andWhere('(station.name ILIKE :search OR station.stationCode ILIKE :search OR station.address ILIKE :search OR brand.name ILIKE :search OR owner.firstName ILIKE :search OR owner.lastName ILIKE :search OR owner.phone ILIKE :search)', { search });
+        }
+        qb.skip((query.page - 1) * query.limit).take(query.limit);
+        const [stations, totalItems] = await qb.getManyAndCount();
+        const data = stations.map((station) => this.toResponse(station));
+        return (0, pagination_util_1.toPaginatedResponse)(data, query.page, query.limit, totalItems);
+    }
+    async updateStationStatusByAdmin(stationId, dto) {
+        const station = await this.stationsRepository.findOne({
+            where: { id: stationId },
+        });
+        if (!station) {
+            throw new common_1.NotFoundException('Station not found');
+        }
+        station.status = dto.status;
+        const savedStation = await this.stationsRepository.save(station);
+        return this.findById(savedStation.id);
+    }
     async findById(id) {
         const station = await this.stationsRepository.findOne({
             where: { id },
@@ -216,6 +312,23 @@ let StationsService = class StationsService {
             throw new common_1.ConflictException('Station code already exists');
         }
     }
+    async generateUniqueStationCode() {
+        const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        for (let i = 0; i < 5; i += 1) {
+            let suffix = '';
+            for (let j = 0; j < 6; j += 1) {
+                suffix += alphabet[Math.floor(Math.random() * alphabet.length)];
+            }
+            const candidate = `ST-${suffix}`;
+            const existing = await this.stationsRepository.findOne({
+                where: { stationCode: candidate },
+            });
+            if (!existing) {
+                return candidate;
+            }
+        }
+        throw new common_1.InternalServerErrorException('Unable to generate station code. Please retry.');
+    }
     async validateBrand(brandId) {
         const brand = await this.stationBrandsRepository.findOne({
             where: { id: brandId },
@@ -238,6 +351,7 @@ let StationsService = class StationsService {
             id: station.id,
             name: station.name,
             stationCode: station.stationCode,
+            ownerId: station.ownerId,
             rccm: station.rccm,
             managerName: station.managerName,
             address: station.address,

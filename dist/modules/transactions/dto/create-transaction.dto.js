@@ -38,7 +38,11 @@ __decorate([
     __metadata("design:type", String)
 ], CreateTransactionDto.prototype, "driverQrCodeToken", void 0);
 __decorate([
-    (0, swagger_1.ApiProperty)({ format: 'uuid' }),
+    (0, swagger_1.ApiPropertyOptional)({
+        format: 'uuid',
+        description: 'Required for non-CASHIER operators. Ignored for CASHIER and derived from open work session.',
+    }),
+    (0, class_validator_1.IsOptional)(),
     (0, class_validator_1.IsUUID)(),
     __metadata("design:type", String)
 ], CreateTransactionDto.prototype, "stationId", void 0);

@@ -1,11 +1,13 @@
 import { DataSource, Repository } from 'typeorm';
 import { NetworkLinkStatus } from '../../common/enums/network-link-status.enum';
 import { NetworkLinkType } from '../../common/enums/network-link-type.enum';
+import { ReferralBonusStatus } from '../../common/enums/referral-bonus-status.enum';
 import { UserRole } from '../../common/enums/user-role.enum';
 import type { CurrentUser } from '../../common/interfaces/current-user.interface';
 import { PaginatedResponse } from '../../common/interfaces/paginated-response.interface';
 import { DriverOrganizationMembership } from '../organizations/entities/driver-organization-membership.entity';
 import { Organization } from '../organizations/entities/organization.entity';
+import { Transaction } from '../transactions/entities/transaction.entity';
 import { User } from '../users/entities/user.entity';
 import { ApplyAffiliationCodeDto } from './dto/apply-affiliation-code.dto';
 import { CreateNetworkLinkDto } from './dto/create-network-link.dto';
@@ -106,18 +108,37 @@ export type DriverReferralSummaryResponse = {
     invitationCount: number;
     referredDrivers: DriverReferralSummaryItem[];
 };
+type DriverReferralBonusSummaryItem = {
+    driverId: string;
+    firstName: string;
+    lastName: string;
+    phone: string;
+    confirmedTransactionsCount: number;
+    bonusStatus: ReferralBonusStatus;
+    bonusAmount: number;
+};
+export type DriverReferralBonusSummaryResponse = {
+    totalReferralsCount: number;
+    pendingReferralsCount: number;
+    eligibleReferralsCount: number;
+    pendingBonusAmount: number;
+    availableBonusAmount: number;
+    referrals: DriverReferralBonusSummaryItem[];
+};
 export declare class NetworkService {
     private readonly networkLinksRepository;
     private readonly usersRepository;
     private readonly organizationsRepository;
     private readonly membershipsRepository;
+    private readonly transactionsRepository;
     private readonly dataSource;
-    constructor(networkLinksRepository: Repository<NetworkLink>, usersRepository: Repository<User>, organizationsRepository: Repository<Organization>, membershipsRepository: Repository<DriverOrganizationMembership>, dataSource: DataSource);
+    constructor(networkLinksRepository: Repository<NetworkLink>, usersRepository: Repository<User>, organizationsRepository: Repository<Organization>, membershipsRepository: Repository<DriverOrganizationMembership>, transactionsRepository: Repository<Transaction>, dataSource: DataSource);
     findAll(filters: ListNetworkLinksQueryDto): Promise<PaginatedResponse<NetworkLinkResponse>>;
     findById(id: string): Promise<NetworkLinkResponse>;
     previewReferralCode(code: string): Promise<NetworkPublicReferralPreviewResponse>;
     previewAffiliationCode(code: string): Promise<NetworkPublicAffiliationPreviewResponse>;
     getDriverReferralSummary(driverId: string): Promise<DriverReferralSummaryResponse>;
+    getReferralBonusSummaryForDriver(driverId: string): Promise<DriverReferralBonusSummaryResponse>;
     create(dto: CreateNetworkLinkDto): Promise<NetworkLinkResponse>;
     updateStatus(id: string, dto: UpdateNetworkLinkStatusDto): Promise<NetworkLinkResponse>;
     activate(id: string): Promise<NetworkLinkResponse>;

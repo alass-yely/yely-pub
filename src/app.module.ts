@@ -11,6 +11,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { AuditLogsModule } from './modules/audit-logs/audit-logs.module';
 import { CashbackModule } from './modules/cashback/cashback.module';
+import { CashiersModule } from './modules/cashiers/cashiers.module';
 import { DriversModule } from './modules/drivers/drivers.module';
 import { FraudModule } from './modules/fraud/fraud.module';
 import { KycModule } from './modules/kyc/kyc.module';
@@ -66,6 +67,7 @@ import swaggerConfig from './config/swagger.config';
     StationsModule,
     TransactionsModule,
     CashbackModule,
+    CashiersModule,
     UploadsModule,
   ],
 })

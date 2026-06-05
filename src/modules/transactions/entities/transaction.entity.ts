@@ -2,6 +2,8 @@ import { AppBaseEntity } from '../../../common/base/base.entity';
 import { FuelType } from '../../../common/enums/fuel-type.enum';
 import { TransactionStatus } from '../../../common/enums/transaction-status.enum';
 import { Organization } from '../../organizations/entities/organization.entity';
+import { Pump } from '../../stations/entities/pump.entity';
+import { StationWorkSession } from '../../stations/entities/station-work-session.entity';
 import { Station } from '../../stations/entities/station.entity';
 import { User } from '../../users/entities/user.entity';
 import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
@@ -20,6 +22,14 @@ export class Transaction extends AppBaseEntity {
   @Index('idx_transactions_cashier_id', ['cashierId'])
   @Column({ type: 'uuid', name: 'cashier_id' })
   cashierId: string;
+
+  @Index('idx_transactions_pump_id', ['pumpId'])
+  @Column({ type: 'uuid', name: 'pump_id', nullable: true })
+  pumpId: string | null;
+
+  @Index('idx_transactions_work_session_id', ['workSessionId'])
+  @Column({ type: 'uuid', name: 'work_session_id', nullable: true })
+  workSessionId: string | null;
 
   @Index('idx_transactions_station_id', ['stationId'])
   @Column({ type: 'uuid', name: 'station_id' })
@@ -78,6 +88,14 @@ export class Transaction extends AppBaseEntity {
   @ManyToOne(() => User, { nullable: false })
   @JoinColumn({ name: 'cashier_id' })
   cashier: User;
+
+  @ManyToOne(() => Pump, { nullable: true })
+  @JoinColumn({ name: 'pump_id' })
+  pump: Pump | null;
+
+  @ManyToOne(() => StationWorkSession, { nullable: true })
+  @JoinColumn({ name: 'work_session_id' })
+  workSession: StationWorkSession | null;
 
   @ManyToOne(() => Station, { nullable: false })
   @JoinColumn({ name: 'station_id' })

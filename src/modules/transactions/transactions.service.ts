@@ -5,15 +5,20 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { DataSource, QueryFailedError, Repository } from 'typeorm';
 import { AuditAction } from '../../common/enums/audit-action.enum';
+import { CashbackSource } from '../../common/enums/cashback-source.enum';
 import { UserRole } from '../../common/enums/user-role.enum';
 import { TransactionStatus } from '../../common/enums/transaction-status.enum';
 import type { CurrentUser } from '../../common/interfaces/current-user.interface';
 import { PaginatedResponse } from '../../common/interfaces/paginated-response.interface';
 import { toPaginatedResponse } from '../../common/utils/pagination.util';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { CashbackEntry } from '../cashback/entities/cashback-entry.entity';
 import { Organization } from '../organizations/entities/organization.entity';
+import { Pump } from '../stations/entities/pump.entity';
+import { StationWorkSessionStatus } from '../../common/enums/station-work-session-status.enum';
+import { StationWorkSessionsService } from '../stations/station-work-sessions.service';
 import { Station } from '../stations/entities/station.entity';
 import { Transaction } from './entities/transaction.entity';
 import { User } from '../users/entities/user.entity';
@@ -50,6 +55,17 @@ export type TransactionResponse = {
   confirmedAt: Date | null;
   driver: UserSummary;
   cashier: UserSummary;
+  pump: {
+    id: string;
+    label: string;
+    pumpCode: string;
+    fuelType: Pump['fuelType'];
+  } | null;
+  workSession: {
+    id: string;
+    status: StationWorkSessionStatus;
+    openedAt: Date;
+  } | null;
   station: {
     id: string;
     name: string;
@@ -77,9 +93,13 @@ export class TransactionsService {
     private readonly usersRepository: Repository<User>,
     @InjectRepository(Station)
     private readonly stationsRepository: Repository<Station>,
+    @InjectRepository(Pump)
+    private readonly pumpsRepository: Repository<Pump>,
     @InjectRepository(Organization)
     private readonly organizationsRepository: Repository<Organization>,
     private readonly auditLogsService: AuditLogsService,
+    private readonly stationWorkSessionsService: StationWorkSessionsService,
+    private readonly dataSource: DataSource,
   ) {}
 
   async create(
@@ -98,15 +118,35 @@ export class TransactionsService {
     // Le chauffeur peut être fourni par id direct ou via token QR.
     const driver = await this.resolveDriver(dto);
 
-    const cashier = await this.usersRepository.findOne({
+    const operator = await this.usersRepository.findOne({
       where: { id: currentUser.id },
     });
-    if (!cashier) {
+    if (!operator) {
       throw new NotFoundException('Operator not found');
     }
 
+    let resolvedStationId = dto.stationId;
+    let resolvedPumpId: string | null = null;
+    let resolvedWorkSessionId: string | null = null;
+    let resolvedCashierId: string = operator.id;
+
+    if (currentUser.role === UserRole.CASHIER) {
+      const openSession =
+        await this.stationWorkSessionsService.findOpenSessionForCashierOrFail(
+          currentUser.id,
+        );
+      resolvedStationId = openSession.station.id;
+      resolvedPumpId = openSession.pump.id;
+      resolvedWorkSessionId = openSession.sessionId;
+      resolvedCashierId = currentUser.id;
+      // TODO(prod): add fraud/audit rule when transaction is created on stale session.
+    } else if (!resolvedStationId) {
+      throw new BadRequestException('stationId is required');
+    }
+    const stationIdForCreation = resolvedStationId as string;
+
     const station = await this.stationsRepository.findOne({
-      where: { id: dto.stationId },
+      where: { id: stationIdForCreation },
       relations: { brand: true },
     });
     if (!station) {
@@ -117,6 +157,19 @@ export class TransactionsService {
     }
     if (!station.brand) {
       throw new NotFoundException('Station brand not found');
+    }
+
+    if (currentUser.role === UserRole.CASHIER && resolvedPumpId) {
+      const pump = await this.pumpsRepository.findOne({
+        where: {
+          id: resolvedPumpId,
+          stationId: station.id,
+          isActive: true,
+        },
+      });
+      if (!pump) {
+        throw new BadRequestException('Pump must be active');
+      }
     }
 
     let organizationId: string | null = null;
@@ -144,8 +197,10 @@ export class TransactionsService {
     const transaction = this.transactionsRepository.create({
       reference,
       driverId: driver.id,
-      cashierId: cashier.id,
+      cashierId: resolvedCashierId,
       stationId: station.id,
+      pumpId: resolvedPumpId,
+      workSessionId: resolvedWorkSessionId,
       organizationId,
       fuelType: dto.fuelType,
       liters,
@@ -161,7 +216,43 @@ export class TransactionsService {
     });
 
     // Foundation V3: transaction confirmée immédiatement à la création.
-    await this.transactionsRepository.save(transaction);
+    await this.dataSource.transaction(async (manager) => {
+      const transactionsRepository = manager.getRepository(Transaction);
+      const cashbackEntriesRepository = manager.getRepository(CashbackEntry);
+
+      const savedTransaction = await transactionsRepository.save(transaction);
+
+      // Une transaction CONFIRMED doit produire au plus une seule entrée cashback.
+      const existingCashbackEntry = await cashbackEntriesRepository.findOne({
+        where: { transactionId: savedTransaction.id },
+      });
+
+      if (!existingCashbackEntry) {
+        try {
+          await cashbackEntriesRepository.save(
+            cashbackEntriesRepository.create({
+              driverId: savedTransaction.driverId,
+              stationId: savedTransaction.stationId,
+              stationBrandId: station.brand.id,
+              transactionId: savedTransaction.id,
+              source: CashbackSource.TRANSACTION,
+              liters: savedTransaction.liters,
+              rate: savedTransaction.cashbackRatePerLiter,
+              amount: savedTransaction.cashbackAmount,
+            }),
+          );
+        } catch (error) {
+          if (
+            this.isUniqueViolation(error) &&
+            this.extractConstraintName(error) ===
+              'uq_cashback_entries_transaction_id'
+          ) {
+            return;
+          }
+          throw error;
+        }
+      }
+    });
     await this.logAudit(
       AuditAction.TRANSACTION_CREATED,
       currentUser.id,
@@ -171,6 +262,9 @@ export class TransactionsService {
         reference: transaction.reference,
         stationId: transaction.stationId,
         driverId: transaction.driverId,
+        pumpId: transaction.pumpId,
+        workSessionId: transaction.workSessionId,
+        cashierId: transaction.cashierId,
         amount: transaction.amount,
         liters: transaction.liters,
       },
@@ -184,6 +278,9 @@ export class TransactionsService {
         reference: transaction.reference,
         driverId: transaction.driverId,
         stationId: transaction.stationId,
+        pumpId: transaction.pumpId,
+        workSessionId: transaction.workSessionId,
+        cashierId: transaction.cashierId,
         amount: transaction.amount,
         liters: transaction.liters,
         confirmedAt: transaction.confirmedAt?.toISOString() ?? null,
@@ -261,6 +358,8 @@ export class TransactionsService {
       .createQueryBuilder('transaction')
       .leftJoinAndSelect('transaction.driver', 'driver')
       .leftJoinAndSelect('transaction.cashier', 'cashier')
+      .leftJoinAndSelect('transaction.pump', 'pump')
+      .leftJoinAndSelect('transaction.workSession', 'workSession')
       .leftJoinAndSelect('transaction.station', 'station')
       .leftJoinAndSelect('station.brand', 'brand')
       .leftJoinAndSelect('transaction.organization', 'organization')
@@ -343,6 +442,8 @@ export class TransactionsService {
       relations: {
         driver: true,
         cashier: true,
+        pump: true,
+        workSession: true,
         station: { brand: true },
         organization: true,
       },
@@ -469,6 +570,21 @@ export class TransactionsService {
         role: transaction.cashier.role,
         status: transaction.cashier.status,
       },
+      pump: transaction.pump
+        ? {
+            id: transaction.pump.id,
+            label: transaction.pump.label,
+            pumpCode: transaction.pump.pumpCode,
+            fuelType: transaction.pump.fuelType,
+          }
+        : null,
+      workSession: transaction.workSession
+        ? {
+            id: transaction.workSession.id,
+            status: transaction.workSession.status,
+            openedAt: transaction.workSession.openedAt,
+          }
+        : null,
       station: {
         id: transaction.station.id,
         name: transaction.station.name,
@@ -513,5 +629,22 @@ export class TransactionsService {
     } catch {
       // Audit must not break business flow in foundation mode.
     }
+  }
+
+  private isUniqueViolation(error: unknown): boolean {
+    return (
+      error instanceof QueryFailedError &&
+      (error as QueryFailedError & { driverError?: { code?: string } })
+        .driverError?.code === '23505'
+    );
+  }
+
+  private extractConstraintName(error: unknown): string | undefined {
+    if (!(error instanceof QueryFailedError)) {
+      return undefined;
+    }
+
+    return (error as QueryFailedError & { driverError?: { constraint?: string } })
+      .driverError?.constraint;
   }
 }

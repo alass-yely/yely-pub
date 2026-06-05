@@ -53,6 +53,7 @@ const auth_module_1 = require("./modules/auth/auth.module");
 const admin_module_1 = require("./modules/admin/admin.module");
 const audit_logs_module_1 = require("./modules/audit-logs/audit-logs.module");
 const cashback_module_1 = require("./modules/cashback/cashback.module");
+const cashiers_module_1 = require("./modules/cashiers/cashiers.module");
 const drivers_module_1 = require("./modules/drivers/drivers.module");
 const fraud_module_1 = require("./modules/fraud/fraud.module");
 const kyc_module_1 = require("./modules/kyc/kyc.module");
@@ -109,6 +110,7 @@ exports.AppModule = AppModule = __decorate([
             stations_module_1.StationsModule,
             transactions_module_1.TransactionsModule,
             cashback_module_1.CashbackModule,
+            cashiers_module_1.CashiersModule,
             uploads_module_1.UploadsModule,
         ],
     })

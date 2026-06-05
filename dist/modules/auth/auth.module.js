@@ -15,6 +15,10 @@ const typeorm_1 = require("@nestjs/typeorm");
 const account_active_guard_1 = require("../../common/guards/account-active.guard");
 const audit_logs_module_1 = require("../audit-logs/audit-logs.module");
 const network_link_entity_1 = require("../network/entities/network-link.entity");
+const organization_entity_1 = require("../organizations/entities/organization.entity");
+const pump_entity_1 = require("../stations/entities/pump.entity");
+const station_staff_assignment_entity_1 = require("../stations/entities/station-staff-assignment.entity");
+const station_entity_1 = require("../stations/entities/station.entity");
 const user_entity_1 = require("../users/entities/user.entity");
 const users_module_1 = require("../users/users.module");
 const auth_controller_1 = require("./auth.controller");
@@ -42,7 +46,14 @@ exports.AuthModule = AuthModule = __decorate([
                     };
                 },
             }),
-            typeorm_1.TypeOrmModule.forFeature([user_entity_1.User, network_link_entity_1.NetworkLink]),
+            typeorm_1.TypeOrmModule.forFeature([
+                user_entity_1.User,
+                network_link_entity_1.NetworkLink,
+                organization_entity_1.Organization,
+                station_entity_1.Station,
+                pump_entity_1.Pump,
+                station_staff_assignment_entity_1.StationStaffAssignment,
+            ]),
             audit_logs_module_1.AuditLogsModule,
             users_module_1.UsersModule,
         ],

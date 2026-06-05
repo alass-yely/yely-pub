@@ -10,12 +10,15 @@ import { DataSource, Repository } from 'typeorm';
 import { AccountStatus } from '../../common/enums/account-status.enum';
 import { NetworkLinkStatus } from '../../common/enums/network-link-status.enum';
 import { NetworkLinkType } from '../../common/enums/network-link-type.enum';
+import { ReferralBonusStatus } from '../../common/enums/referral-bonus-status.enum';
+import { TransactionStatus } from '../../common/enums/transaction-status.enum';
 import { UserRole } from '../../common/enums/user-role.enum';
 import type { CurrentUser } from '../../common/interfaces/current-user.interface';
 import { PaginatedResponse } from '../../common/interfaces/paginated-response.interface';
 import { toPaginatedResponse } from '../../common/utils/pagination.util';
 import { DriverOrganizationMembership } from '../organizations/entities/driver-organization-membership.entity';
 import { Organization } from '../organizations/entities/organization.entity';
+import { Transaction } from '../transactions/entities/transaction.entity';
 import { User } from '../users/entities/user.entity';
 import { ApplyAffiliationCodeDto } from './dto/apply-affiliation-code.dto';
 import { CreateNetworkLinkDto } from './dto/create-network-link.dto';
@@ -135,6 +138,28 @@ export type DriverReferralSummaryResponse = {
   referredDrivers: DriverReferralSummaryItem[];
 };
 
+type DriverReferralBonusSummaryItem = {
+  driverId: string;
+  firstName: string;
+  lastName: string;
+  phone: string;
+  confirmedTransactionsCount: number;
+  bonusStatus: ReferralBonusStatus;
+  bonusAmount: number;
+};
+
+export type DriverReferralBonusSummaryResponse = {
+  totalReferralsCount: number;
+  pendingReferralsCount: number;
+  eligibleReferralsCount: number;
+  pendingBonusAmount: number;
+  availableBonusAmount: number;
+  referrals: DriverReferralBonusSummaryItem[];
+};
+
+const REFERRAL_BONUS_AMOUNT = 500;
+const REFERRAL_BONUS_MIN_CONFIRMED_TRANSACTIONS = 3;
+
 @Injectable()
 export class NetworkService {
   constructor(
@@ -146,6 +171,8 @@ export class NetworkService {
     private readonly organizationsRepository: Repository<Organization>,
     @InjectRepository(DriverOrganizationMembership)
     private readonly membershipsRepository: Repository<DriverOrganizationMembership>,
+    @InjectRepository(Transaction)
+    private readonly transactionsRepository: Repository<Transaction>,
     private readonly dataSource: DataSource,
   ) {}
 
@@ -321,6 +348,104 @@ export class NetworkService {
       shareLink,
       invitationCount: referredDrivers.length,
       referredDrivers,
+    };
+  }
+
+  async getReferralBonusSummaryForDriver(
+    driverId: string,
+  ): Promise<DriverReferralBonusSummaryResponse> {
+    const driver = await this.usersRepository.findOne({
+      where: { id: driverId },
+    });
+
+    if (!driver || driver.role !== UserRole.DRIVER) {
+      throw new NotFoundException('Driver not found');
+    }
+
+    const activeReferralLinks = await this.networkLinksRepository
+      .createQueryBuilder('networkLink')
+      .leftJoinAndSelect('networkLink.targetDriver', 'targetDriver')
+      .where('networkLink.type = :type', { type: NetworkLinkType.REFERRAL })
+      .andWhere('networkLink.sourceUserId = :sourceUserId', {
+        sourceUserId: driver.id,
+      })
+      .andWhere('networkLink.status = :status', {
+        status: NetworkLinkStatus.ACTIVE,
+      })
+      .orderBy('networkLink.createdAt', 'DESC')
+      .getMany();
+
+    // Protection anti-doublons: un filleul ne compte qu'une seule fois.
+    const uniqueReferralsByDriverId = new Map<string, NetworkLink>();
+    for (const link of activeReferralLinks) {
+      if (!uniqueReferralsByDriverId.has(link.targetDriverId)) {
+        uniqueReferralsByDriverId.set(link.targetDriverId, link);
+      }
+    }
+
+    const referralDriverIds = [...uniqueReferralsByDriverId.keys()];
+    if (referralDriverIds.length === 0) {
+      return {
+        totalReferralsCount: 0,
+        pendingReferralsCount: 0,
+        eligibleReferralsCount: 0,
+        pendingBonusAmount: 0,
+        availableBonusAmount: 0,
+        referrals: [],
+      };
+    }
+
+    const confirmedCountsRaw = await this.transactionsRepository
+      .createQueryBuilder('transaction')
+      .select('transaction.driverId', 'driverId')
+      .addSelect('COUNT(transaction.id)', 'confirmedCount')
+      .where('transaction.driverId IN (:...driverIds)', {
+        driverIds: referralDriverIds,
+      })
+      .andWhere('transaction.status = :status', {
+        status: TransactionStatus.CONFIRMED,
+      })
+      .groupBy('transaction.driverId')
+      .getRawMany<{ driverId: string; confirmedCount: string }>();
+
+    const confirmedCountByDriverId = new Map<string, number>();
+    for (const row of confirmedCountsRaw) {
+      confirmedCountByDriverId.set(row.driverId, Number(row.confirmedCount));
+    }
+
+    const referrals: DriverReferralBonusSummaryItem[] = [];
+    for (const link of uniqueReferralsByDriverId.values()) {
+      const confirmedTransactionsCount =
+        confirmedCountByDriverId.get(link.targetDriverId) ?? 0;
+      const isEligible =
+        confirmedTransactionsCount >=
+        REFERRAL_BONUS_MIN_CONFIRMED_TRANSACTIONS;
+
+      referrals.push({
+        driverId: link.targetDriver.id,
+        firstName: link.targetDriver.firstName,
+        lastName: link.targetDriver.lastName,
+        phone: link.targetDriver.phone,
+        confirmedTransactionsCount,
+        bonusStatus: isEligible
+          ? ReferralBonusStatus.AVAILABLE
+          : ReferralBonusStatus.PENDING,
+        bonusAmount: REFERRAL_BONUS_AMOUNT,
+      });
+    }
+
+    const eligibleReferralsCount = referrals.filter(
+      (referral) => referral.bonusStatus === ReferralBonusStatus.AVAILABLE,
+    ).length;
+    const pendingReferralsCount = referrals.length - eligibleReferralsCount;
+
+    return {
+      totalReferralsCount: referrals.length,
+      pendingReferralsCount,
+      eligibleReferralsCount,
+      pendingBonusAmount: pendingReferralsCount * REFERRAL_BONUS_AMOUNT,
+      availableBonusAmount: eligibleReferralsCount * REFERRAL_BONUS_AMOUNT,
+      referrals,
     };
   }
 

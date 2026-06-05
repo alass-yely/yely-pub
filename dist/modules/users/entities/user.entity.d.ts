@@ -3,6 +3,7 @@ import { AccountStatus } from '../../../common/enums/account-status.enum';
 import { UserRole } from '../../../common/enums/user-role.enum';
 export declare class User extends AppBaseEntity {
     phone: string;
+    email: string | null;
     pinHash: string;
     firstName: string;
     lastName: string;
